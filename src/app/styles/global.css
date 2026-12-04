@@ -241,6 +241,66 @@ input[type='search'] {
   border-color: var(--accent);
 }
 
+.layers-panel {
+  padding: var(--space-1) 0;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+  padding-right: var(--space-2);
+  cursor: default;
+  font-size: var(--text-12);
+}
+
+.layer-row:hover {
+  background: var(--bg-panel-alt);
+}
+
+.layer-row[aria-selected='true'] {
+  background: var(--accent-pressed);
+}
+
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layer-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  font-size: var(--text-12);
+}
+
+.layer-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.layer-toggle:hover {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
 @media (max-width: 1024px) {
   .app-sidebar {
     width: 220px;

@@ -1,4 +1,5 @@
 import './styles/global.css'
+import { LayersPanel } from '@/editor/panels/LayersPanel'
 import { PropertiesPanel } from '@/editor/panels/PropertiesPanel'
 import { TopBar } from '@/editor/panels/TopBar'
 import { Canvas } from '@/editor/render/Canvas'
@@ -17,7 +18,9 @@ export default function App() {
           <section className="sidebar-section" aria-label="属性">
             <PropertiesPanel />
           </section>
-          <section className="sidebar-section" aria-label="图层" />
+          <section className="sidebar-section" aria-label="图层">
+            <LayersPanel />
+          </section>
         </aside>
       </div>
     </div>
