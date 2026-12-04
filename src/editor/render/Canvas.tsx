@@ -3,6 +3,7 @@ import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
+import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { SelectionOverlay } from './SelectionOverlay'
@@ -16,8 +17,53 @@ function hitIdFrom(target: EventTarget | null): string | null {
   return el?.getAttribute('data-node-id') ?? null
 }
 
+/** Preview of the shape being created; lives only in the ui store, never in the document. */
+function DraftPreview() {
+  const draft = useUIStore((s) => s.draft)
+  const zoom = useUIStore((s) => s.viewport.zoom)
+  if (!draft) return null
+  const { rect } = draft
+  const common = {
+    'data-draft': true,
+    fill: 'var(--accent)',
+    fillOpacity: 0.15,
+    stroke: 'var(--accent)',
+    strokeWidth: n(1 / zoom),
+    strokeDasharray: `${n(4 / zoom)} ${n(4 / zoom)}`,
+  }
+  if (draft.kind === 'ellipse') {
+    return (
+      <ellipse
+        {...common}
+        cx={n(rect.x + rect.width / 2)}
+        cy={n(rect.y + rect.height / 2)}
+        rx={n(rect.width / 2)}
+        ry={n(rect.height / 2)}
+      />
+    )
+  }
+  if (draft.kind === 'line') {
+    return (
+      <line
+        {...common}
+        fill="none"
+        x1={n(rect.x)}
+        y1={n(rect.y)}
+        x2={n(rect.x + rect.width)}
+        y2={n(rect.y + rect.height)}
+      />
+    )
+  }
+  return <rect {...common} x={n(rect.x)} y={n(rect.y)} width={n(rect.width)} height={n(rect.height)} />
+}
+
 // The select tool is always available; other tools register themselves in their own modules.
 registerTool('select', makeSelectTool)
+registerTool({
+  rect: () => makeShapeTool('rect'),
+  ellipse: () => makeShapeTool('ellipse'),
+  line: () => makeShapeTool('line'),
+})
 
 /**
  * The drawing surface. A full-size <svg> holding one transformed group with
@@ -112,6 +158,7 @@ export function Canvas() {
           </g>
           <g data-layer="overlay" pointerEvents="none">
             <SelectionOverlay />
+            <DraftPreview />
           </g>
         </g>
       </svg>

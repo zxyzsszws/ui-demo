@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { NodeId, Rect } from '@/editor/model/types'
+import type { NodeId, NodeType, Rect } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
 export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'hand'
@@ -12,12 +12,15 @@ export interface UIState {
   anchorSelection: number[]
   /** Marquee rectangle in world space while a selection drag is in progress. */
   marquee: Rect | null
+  /** Shape preview while a creation drag is in progress; never enters the document. */
+  draft: { kind: NodeType; rect: Rect } | null
   setViewport: (v: Viewport) => void
   setTool: (t: ToolKind) => void
   setEditingText: (id: NodeId | null) => void
   setPathEditing: (id: NodeId | null) => void
   setAnchorSelection: (idx: number[]) => void
   setMarquee: (r: Rect | null) => void
+  setDraft: (d: { kind: NodeType; rect: Rect } | null) => void
 }
 
 export const useUIStore = create<UIState>()((set) => ({
@@ -27,6 +30,7 @@ export const useUIStore = create<UIState>()((set) => ({
   pathEditingId: null,
   anchorSelection: [],
   marquee: null,
+  draft: null,
 
   setViewport(v) {
     set({ viewport: v })
@@ -50,5 +54,9 @@ export const useUIStore = create<UIState>()((set) => ({
 
   setMarquee(r) {
     set({ marquee: r })
+  },
+
+  setDraft(d) {
+    set({ draft: d })
   },
 }))
