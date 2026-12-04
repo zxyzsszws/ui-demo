@@ -7,4 +7,5 @@ it('renders the three-region editor shell', () => {
   expect(screen.getByTestId('canvas')).toBeInTheDocument()
   expect(screen.getByTestId('sidebar')).toBeInTheDocument()
   expect(screen.getByTestId('canvas')).toHaveAttribute('role', 'application')
+  expect(screen.getByTestId('canvas')).toHaveAccessibleName('画布')
 })
