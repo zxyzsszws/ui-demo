@@ -14,24 +14,25 @@ const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
 const TEXT_ANCHOR = { left: 'start', center: 'middle', right: 'end' } as const
 
+// Attribute objects use React's camelCase names; React maps them to the hyphenated SVG attributes.
 function paintAttrs(paint: Paint | null): Record<string, string> {
-  if (!paint) return { fill: 'none', 'pointer-events': 'all' }
+  if (!paint) return { fill: 'none', pointerEvents: 'all' }
   return paint.opacity === 1
     ? { fill: paint.color }
-    : { fill: paint.color, 'fill-opacity': n(paint.opacity) }
+    : { fill: paint.color, fillOpacity: n(paint.opacity) }
 }
 
 function strokeAttrs(stroke: Stroke | null): Record<string, string> {
   if (!stroke) return {}
   const attrs: Record<string, string> = {
     stroke: stroke.color,
-    'stroke-width': n(stroke.width),
-    'stroke-linecap': stroke.cap,
-    'stroke-linejoin': stroke.join,
+    strokeWidth: n(stroke.width),
+    strokeLinecap: stroke.cap,
+    strokeLinejoin: stroke.join,
   }
-  if (stroke.opacity !== 1) attrs['stroke-opacity'] = n(stroke.opacity)
+  if (stroke.opacity !== 1) attrs.strokeOpacity = n(stroke.opacity)
   if (stroke.dash && stroke.dash.length > 0) {
-    attrs['stroke-dasharray'] = stroke.dash.map(n).join(' ')
+    attrs.strokeDasharray = stroke.dash.map(n).join(' ')
   }
   return attrs
 }
