@@ -1,6 +1,7 @@
 import { Eye, EyeSlash, Lock, LockOpen } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { SceneNode } from '@/editor/model/types'
+import { reorderNodes } from '@/editor/ops/structure'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 
@@ -8,10 +9,12 @@ export interface LayerRowProps {
   node: SceneNode
   /** 1-based tree depth; indents 12px per level. */
   depth: number
+  /** Open the row's context menu at the pointer position. */
+  onContextMenu?: (id: string, x: number, y: number) => void
 }
 
 /** One layer row: name (double-click to rename), visibility and lock toggles. */
-export function LayerRow({ node, depth }: LayerRowProps) {
+export function LayerRow({ node, depth, onContextMenu }: LayerRowProps) {
   const selected = useSelectionStore((s) => s.selectedIds.includes(node.id))
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
@@ -54,6 +57,41 @@ export function LayerRow({ node, depth }: LayerRowProps) {
       className="layer-row"
       data-layer-id={node.id}
       style={{ paddingLeft: `${depth * 12}px` }}
+      draggable={!renaming}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('application/x-layer-id', node.id)
+        e.dataTransfer.effectAllowed = 'move'
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-layer-id')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+        }
+      }}
+      onDrop={(e) => {
+        const dragId = e.dataTransfer.getData('application/x-layer-id')
+        if (!dragId || dragId === node.id) return
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        const ratio = (e.clientY - rect.top) / rect.height
+        // Rows list topmost first, so the visual upper half of a row is the
+        // layer ABOVE it in z-order: drop there → after in childrenByParent.
+        // Groups accept an inside drop in their middle band.
+        const position =
+          node.type === 'group' && ratio > 0.25 && ratio < 0.75
+            ? 'inside'
+            : ratio <= 0.5
+              ? 'after'
+              : 'before'
+        reorderNodes(dragId, node.id, position)
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (!useSelectionStore.getState().selectedIds.includes(node.id)) {
+          useSelectionStore.getState().select([node.id])
+        }
+        onContextMenu?.(node.id, e.clientX, e.clientY)
+      }}
       onClick={() => useSelectionStore.getState().select([node.id])}
       onKeyDown={(e) => {
         if (renaming) return

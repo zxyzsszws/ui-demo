@@ -1,4 +1,5 @@
 import './styles/global.css'
+import { AlignBar } from '@/editor/panels/AlignBar'
 import { LayersPanel } from '@/editor/panels/LayersPanel'
 import { PropertiesPanel } from '@/editor/panels/PropertiesPanel'
 import { TopBar } from '@/editor/panels/TopBar'
@@ -16,6 +17,7 @@ export default function App() {
         </main>
         <aside className="app-sidebar" data-testid="sidebar" aria-label="属性与图层">
           <section className="sidebar-section" aria-label="属性">
+            <AlignBar />
             <PropertiesPanel />
           </section>
           <section className="sidebar-section" aria-label="图层">
