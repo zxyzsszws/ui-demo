@@ -5,11 +5,19 @@ import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
+import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { SelectionOverlay } from './SelectionOverlay'
+import { TransformHandles } from './TransformHandles'
 import { useVisibleNodeSet } from './useVisibleNodes'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
+
+/** The transform handle under the pointer, if any. */
+function handleIdFrom(target: EventTarget | null): HandleId | null {
+  const el = target instanceof Element ? target.closest('[data-handle]') : null
+  return (el?.getAttribute('data-handle') as HandleId | null) ?? null
+}
 
 /** The node under the pointer, from the closest element that carries a node id. */
 function hitIdFrom(target: EventTarget | null): string | null {
@@ -117,6 +125,7 @@ export function Canvas() {
       meta: e.metaKey || e.ctrlKey,
       pointerId: e.pointerId,
       hitId: hitIdFrom(e.target),
+      handleId: handleIdFrom(e.target),
     }
   }
 
@@ -159,6 +168,7 @@ export function Canvas() {
           <g data-layer="overlay" pointerEvents="none">
             <SelectionOverlay />
             <DraftPreview />
+            <TransformHandles />
           </g>
         </g>
       </svg>

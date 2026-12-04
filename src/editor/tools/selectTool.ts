@@ -1,11 +1,19 @@
 import { normalizeRect } from '@/editor/model/geometry'
 import { marqueeSelect, resolveSelectionTarget } from '@/editor/model/hit'
+import type { HandleId } from '@/editor/model/transform'
 import type { NodeId, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { DRAG_THRESHOLD, type Tool } from './toolRegistry'
+import {
+  beginTransform,
+  endTransform,
+  updateTransform,
+  type TransformSession,
+} from './transformTool'
+
 export type { WorldEvent } from './toolRegistry'
 
 /** How far the pointer moved from the press point, in screen pixels. */
@@ -13,20 +21,21 @@ function travel(from: Vec2, to: Vec2): number {
   return Math.hypot(to.x - from.x, to.y - from.y)
 }
 
-type Mode = 'none' | 'pending' | 'marquee'
+type Mode = 'none' | 'pending-marquee' | 'marquee' | 'pending-move' | 'pending-transform' | 'transform'
 
 /**
- * Selection by pointer.
+ * Selection and transformation by pointer.
  *
  * - Press on a shape selects it (the outermost group by default, the direct
- *   child inside an entered group); Shift toggles it instead.
+ *   child inside an entered group); Shift toggles it instead. Dragging past
+ *   the threshold moves the selection.
+ * - Press on a transform handle resizes or rotates the selection.
  * - Press on empty space clears the selection (Shift keeps it) and, once the
- *   pointer travels past the drag threshold, starts a marquee.
- * - Releasing a marquee selects what it covers: replacing the selection, or
- *   adding to it with Shift.
+ *   pointer travels past the drag threshold, starts a marquee. Releasing a
+ *   marquee selects what it covers, replacing or (Shift) adding.
  *
- * Moving a pressed shape is left to the transform step; this tool only
- * records that the press was on a shape and waits for the release.
+ * Every drag is one history step: the transaction opens when the drag
+ * actually starts and closes on release or deactivation.
  */
 export function makeSelectTool(): Tool {
   let mode: Mode = 'none'
@@ -35,10 +44,21 @@ export function makeSelectTool(): Tool {
   let startScreen: Vec2 = { x: 0, y: 0 }
   let additive = false
   let base: NodeId[] = []
+  let pressedTarget: NodeId | null = null
+  let pressedHandle: HandleId | null = null
+  let shiftToggleOff = false
+  let session: TransformSession | null = null
 
   const cancel = (): void => {
+    if (session) {
+      endTransform()
+      session = null
+    }
     mode = 'none'
     pointerId = -1
+    pressedTarget = null
+    pressedHandle = null
+    shiftToggleOff = false
     useUIStore.getState().setMarquee(null)
   }
 
@@ -51,53 +71,94 @@ export function makeSelectTool(): Tool {
       startWorld = e.world
       startScreen = e.screen
       const selection = useSelectionStore.getState()
+      const doc = useDocumentStore.getState().doc
+
+      if (e.handleId) {
+        // A handle press transforms the existing selection; no selection change.
+        pressedHandle = e.handleId
+        mode = 'pending-transform'
+        return
+      }
 
       if (e.hitId) {
-        const doc = useDocumentStore.getState().doc
-        const target = resolveSelectionTarget(
-          e.hitId,
-          doc,
-          useSelectionStore.getState().enteredGroupId,
-        )
+        const target = resolveSelectionTarget(e.hitId, doc, selection.enteredGroupId)
+        pressedTarget = target
         if (e.shift) {
-          if (target) selection.toggle(target)
-        } else {
+          // Toggling off happens on release only if no drag follows, so a
+          // shift-drag of a selected shape keeps the whole selection.
+          if (target && selection.selectedIds.includes(target)) {
+            shiftToggleOff = true
+          } else if (target) {
+            selection.toggle(target)
+          }
+        } else if (!target || !selection.selectedIds.includes(target)) {
           selection.select(target ? [target] : [])
         }
-        // A press on a shape never becomes a marquee; the transform step takes over on drag.
-        mode = 'none'
-        pointerId = -1
+        mode = target ? 'pending-move' : 'none'
+        if (!target) pointerId = -1
         return
       }
 
       if (!e.shift) selection.clear()
-      mode = 'pending'
+      mode = 'pending-marquee'
       additive = e.shift
       base = additive ? [...useSelectionStore.getState().selectedIds] : []
     },
 
     onPointerMove(e) {
       if (mode === 'none' || e.pointerId !== pointerId) return
-      if (mode === 'pending') {
-        if (travel(startScreen, e.screen) < DRAG_THRESHOLD) return
+      const past = travel(startScreen, e.screen) >= DRAG_THRESHOLD
+
+      if (mode === 'pending-marquee') {
+        if (!past) return
         mode = 'marquee'
+      } else if (mode === 'pending-move') {
+        if (!past) return
+        session = beginTransform('move', startWorld)
+        if (!session) {
+          cancel()
+          return
+        }
+        mode = 'transform'
+      } else if (mode === 'pending-transform') {
+        if (!past) return
+        const kind = pressedHandle!.startsWith('rotate-') ? 'rotate' : 'resize'
+        session = beginTransform(kind, startWorld, pressedHandle ?? undefined)
+        if (!session) {
+          cancel()
+          return
+        }
+        mode = 'transform'
       }
-      useUIStore.getState().setMarquee(normalizeRect(startWorld, e.world))
+
+      if (mode === 'marquee') {
+        useUIStore.getState().setMarquee(normalizeRect(startWorld, e.world))
+        return
+      }
+      if (mode === 'transform' && session) {
+        updateTransform(session, e)
+      }
     },
 
     onPointerUp(e) {
       if (mode === 'none' || e.pointerId !== pointerId) return
       const wasMarquee = mode === 'marquee'
+      const wasPendingMove = mode === 'pending-move'
       const doc = useDocumentStore.getState().doc
-      cancel()
+
       if (wasMarquee) {
         const rect = normalizeRect(startWorld, e.world)
         const hits = marqueeSelect(doc, rect, useSelectionStore.getState().enteredGroupId)
         // An additive marquee unions with the existing selection; a node already selected stays in once.
         const merged = additive ? [...new Set([...base, ...hits])] : hits
         useSelectionStore.getState().select(merged)
+      } else if (wasPendingMove && shiftToggleOff && pressedTarget) {
+        // A shift-click (no drag) on an already-selected shape toggles it off.
+        useSelectionStore.getState().toggle(pressedTarget)
       }
-      pruneStores(doc)
+
+      cancel()
+      pruneStores(useDocumentStore.getState().doc)
     },
 
     onDeactivate: cancel,

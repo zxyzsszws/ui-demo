@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
+import type { HandleId } from '@/editor/model/transform'
 import type { NodeId, Rect, Vec2 } from '@/editor/model/types'
 import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
 
 /**
  * A pointer event handed to a tool. Coordinates are already converted to
- * world space; `hitId` is the node under the pointer, resolved by the canvas
- * from the event target before dispatch, so tools stay free of DOM types.
+ * world space; `hitId` is the node under the pointer and `handleId` the
+ * transform handle under it, both resolved by the canvas from the event
+ * target before dispatch, so tools stay free of DOM types.
  */
 export interface WorldEvent {
   world: Vec2
@@ -15,6 +17,7 @@ export interface WorldEvent {
   meta: boolean
   pointerId: number
   hitId: NodeId | null
+  handleId?: HandleId | null
 }
 
 /** Minimum pointer travel, in screen pixels, before a press counts as a drag. */
