@@ -4,12 +4,14 @@ import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
+import { makePenTool } from '@/editor/tools/penTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { makeTextTool } from '@/editor/tools/textTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { Guides } from './Guides'
+import { PathEditOverlay } from './PathEditOverlay'
 import { SelectionOverlay } from './SelectionOverlay'
 import { TextEditor } from './TextEditor'
 import { TransformHandles } from './TransformHandles'
@@ -76,6 +78,7 @@ registerTool({
   ellipse: () => makeShapeTool('ellipse'),
   line: () => makeShapeTool('line'),
   text: () => makeTextTool(),
+  pen: () => makePenTool(),
 })
 
 /**
@@ -157,12 +160,19 @@ export function Canvas() {
         onPointerUp={(e) => tool?.onPointerUp(toWorldEvent(e))}
         onPointerCancel={(e) => tool?.onPointerUp(toWorldEvent(e))}
         onDoubleClick={(e) => {
-          // Double-click a text node to edit it in place.
           const id = hitIdFrom(e.target)
           const node = id ? doc.nodes[id] : undefined
           if (node?.type === 'text') {
+            // Double-click a text node to edit it in place.
             useSelectionStore.getState().select([node.id])
             useUIStore.getState().setEditingText(node.id)
+          } else if (node?.type === 'path') {
+            // Double-click a path to enter path editing mode.
+            useSelectionStore.getState().select([node.id])
+            useUIStore.getState().setPathEditing(node.id)
+          } else if (!node) {
+            // Double-click empty space exits path editing.
+            useUIStore.getState().setPathEditing(null)
           }
         }}
       >
@@ -183,6 +193,7 @@ export function Canvas() {
             <SelectionOverlay />
             <DraftPreview />
             <Guides />
+            <PathEditOverlay />
             <TransformHandles />
           </g>
         </g>
