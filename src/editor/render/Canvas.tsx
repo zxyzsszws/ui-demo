@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
+import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
+import { makeTextTool } from '@/editor/tools/textTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { Guides } from './Guides'
 import { SelectionOverlay } from './SelectionOverlay'
+import { TextEditor } from './TextEditor'
 import { TransformHandles } from './TransformHandles'
 import { useVisibleNodeSet } from './useVisibleNodes'
 
@@ -72,6 +75,7 @@ registerTool({
   rect: () => makeShapeTool('rect'),
   ellipse: () => makeShapeTool('ellipse'),
   line: () => makeShapeTool('line'),
+  text: () => makeTextTool(),
 })
 
 /**
@@ -152,6 +156,15 @@ export function Canvas() {
         onPointerMove={(e) => tool?.onPointerMove(toWorldEvent(e))}
         onPointerUp={(e) => tool?.onPointerUp(toWorldEvent(e))}
         onPointerCancel={(e) => tool?.onPointerUp(toWorldEvent(e))}
+        onDoubleClick={(e) => {
+          // Double-click a text node to edit it in place.
+          const id = hitIdFrom(e.target)
+          const node = id ? doc.nodes[id] : undefined
+          if (node?.type === 'text') {
+            useSelectionStore.getState().select([node.id])
+            useUIStore.getState().setEditingText(node.id)
+          }
+        }}
       >
         <g transform={`translate(${n(viewport.tx)},${n(viewport.ty)}) scale(${n(viewport.zoom)})`}>
           <g data-layer="shapes">
@@ -174,6 +187,7 @@ export function Canvas() {
           </g>
         </g>
       </svg>
+      <TextEditor />
     </div>
   )
 }

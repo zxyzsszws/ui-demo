@@ -126,6 +126,20 @@ input[type='search'] {
   height: 100%;
 }
 
+.text-editor {
+  position: absolute;
+  z-index: 10;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: 1px solid var(--accent);
+  background: transparent;
+  color: var(--text-primary);
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+}
+
 .app-sidebar {
   width: 260px;
   flex: none;
