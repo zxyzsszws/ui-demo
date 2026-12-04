@@ -1,0 +1,46 @@
+import { create } from 'zustand'
+import type { NodeId } from '@/editor/model/types'
+import type { Viewport } from '@/editor/model/viewport'
+
+export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'hand'
+
+export interface UIState {
+  viewport: Viewport
+  activeTool: ToolKind
+  editingTextId: NodeId | null
+  pathEditingId: NodeId | null
+  anchorSelection: number[]
+  setViewport: (v: Viewport) => void
+  setTool: (t: ToolKind) => void
+  setEditingText: (id: NodeId | null) => void
+  setPathEditing: (id: NodeId | null) => void
+  setAnchorSelection: (idx: number[]) => void
+}
+
+export const useUIStore = create<UIState>()((set) => ({
+  viewport: { tx: 0, ty: 0, zoom: 1 },
+  activeTool: 'select',
+  editingTextId: null,
+  pathEditingId: null,
+  anchorSelection: [],
+
+  setViewport(v) {
+    set({ viewport: v })
+  },
+
+  setTool(t) {
+    set({ activeTool: t })
+  },
+
+  setEditingText(id) {
+    set({ editingTextId: id })
+  },
+
+  setPathEditing(id) {
+    set({ pathEditingId: id, anchorSelection: [] })
+  },
+
+  setAnchorSelection(idx) {
+    set({ anchorSelection: [...idx] })
+  },
+}))
