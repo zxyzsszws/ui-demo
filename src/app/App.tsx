@@ -1,4 +1,5 @@
 import './styles/global.css'
+import { useKeyboard } from '@/editor/keyboard/useKeyboard'
 import { AlignBar } from '@/editor/panels/AlignBar'
 import { LayersPanel } from '@/editor/panels/LayersPanel'
 import { PropertiesPanel } from '@/editor/panels/PropertiesPanel'
@@ -7,6 +8,7 @@ import { Canvas } from '@/editor/render/Canvas'
 import { Toolbar } from '@/editor/panels/Toolbar'
 
 export default function App() {
+  useKeyboard()
   return (
     <div className="app-shell">
       <TopBar />
