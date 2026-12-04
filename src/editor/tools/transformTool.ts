@@ -1,13 +1,15 @@
 import { bboxOf, unionRects } from '@/editor/model/geometry'
+import { computeSnap } from '@/editor/model/snap'
 import {
   applyMove,
   applyResize,
   applyRotate,
   type HandleId,
 } from '@/editor/model/transform'
-import type { Doc, NodeId, Rect, SceneNode, Vec2 } from '@/editor/model/types'
+import { ROOT, type Doc, type NodeId, type Rect, type SceneNode, type Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
+import { useUIStore } from '@/editor/store/uiStore'
 
 /** The selection plus the descendants of any selected group, in tree order. */
 export function selectionWithDescendants(doc: Doc, ids: NodeId[]): SceneNode[] {
@@ -83,9 +85,28 @@ export function updateTransform(session: TransformSession, e: { world: Vec2; shi
   const delta = { x: e.world.x - session.startWorld.x, y: e.world.y - session.startWorld.y }
   let patches: Map<NodeId, Partial<SceneNode>>
   switch (session.kind) {
-    case 'move':
-      patches = applyMove(session.base, delta, { snap: null })
+    case 'move': {
+      // Snap the moved selection box against visible, unlocked siblings.
+      const doc = useDocumentStore.getState().doc
+      const movedBox: Rect = {
+        x: session.box.x + delta.x,
+        y: session.box.y + delta.y,
+        width: session.box.width,
+        height: session.box.height,
+      }
+      const selected = new Set(session.ids)
+      const level = doc.nodes[session.ids[0]!]?.parentId ?? ROOT
+      const candidates = (doc.childrenByParent[level] ?? [])
+        .filter((id) => !selected.has(id))
+        .map((id) => doc.nodes[id])
+        .filter((n): n is SceneNode => n !== undefined && n.visible && !n.locked)
+        .map(bboxOf)
+      const zoom = useUIStore.getState().viewport.zoom
+      const snap = computeSnap(movedBox, candidates, zoom)
+      useUIStore.getState().setGuides(snap.guides)
+      patches = applyMove(session.base, delta, { snap: snap.delta })
       break
+    }
     case 'resize':
       patches = applyResize(session.base, session.box, session.handle!, delta, {
         shift: e.shift,
@@ -106,7 +127,8 @@ export function updateTransform(session: TransformSession, e: { world: Vec2; shi
   writePatches(patches)
 }
 
-/** Close the session's history transaction. */
+/** Close the session's history transaction and clear any guides. */
 export function endTransform(): void {
   useDocumentStore.getState().end()
+  useUIStore.getState().setGuides([])
 }

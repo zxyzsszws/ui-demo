@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Guide } from '@/editor/model/snap'
 import type { NodeId, NodeType, Rect } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
@@ -14,6 +15,8 @@ export interface UIState {
   marquee: Rect | null
   /** Shape preview while a creation drag is in progress; never enters the document. */
   draft: { kind: NodeType; rect: Rect } | null
+  /** Smart guide lines shown while a move drag snaps. */
+  guides: Guide[]
   setViewport: (v: Viewport) => void
   setTool: (t: ToolKind) => void
   setEditingText: (id: NodeId | null) => void
@@ -21,6 +24,7 @@ export interface UIState {
   setAnchorSelection: (idx: number[]) => void
   setMarquee: (r: Rect | null) => void
   setDraft: (d: { kind: NodeType; rect: Rect } | null) => void
+  setGuides: (g: Guide[]) => void
 }
 
 export const useUIStore = create<UIState>()((set) => ({
@@ -31,6 +35,7 @@ export const useUIStore = create<UIState>()((set) => ({
   anchorSelection: [],
   marquee: null,
   draft: null,
+  guides: [],
 
   setViewport(v) {
     set({ viewport: v })
@@ -58,5 +63,9 @@ export const useUIStore = create<UIState>()((set) => ({
 
   setDraft(d) {
     set({ draft: d })
+  },
+
+  setGuides(g) {
+    set({ guides: g })
   },
 }))

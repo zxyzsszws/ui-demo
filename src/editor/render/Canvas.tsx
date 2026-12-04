@@ -7,6 +7,7 @@ import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
+import { Guides } from './Guides'
 import { SelectionOverlay } from './SelectionOverlay'
 import { TransformHandles } from './TransformHandles'
 import { useVisibleNodeSet } from './useVisibleNodes'
@@ -168,6 +169,7 @@ export function Canvas() {
           <g data-layer="overlay" pointerEvents="none">
             <SelectionOverlay />
             <DraftPreview />
+            <Guides />
             <TransformHandles />
           </g>
         </g>
