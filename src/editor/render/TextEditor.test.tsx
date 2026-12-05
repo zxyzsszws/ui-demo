@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createText } from '@/editor/model/factory'
+import { createRect, createText } from '@/editor/model/factory'
 import { ROOT, emptyDoc } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -137,5 +137,85 @@ describe('TextEditor', () => {
     })
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(useUIStore.getState().editingTextId).toBeNull()
+  })
+})
+
+describe('TextEditor for shape labels', () => {
+  beforeEach(() => {
+    const doc = emptyDoc()
+    doc.nodes.r = createRect({
+      id: 'r',
+      x: 10,
+      y: 20,
+      width: 200,
+      height: 100,
+      label: { text: '原文', fontSize: 18, color: 'auto' },
+    })
+    doc.childrenByParent[ROOT] = ['r']
+    useDocumentStore.getState().loadDoc(doc)
+    useUIStore.setState({ viewport: { tx: 0, ty: 0, zoom: 1 }, editingTextId: null })
+  })
+
+  it('opens with the label text when a shape is edited', () => {
+    render(<TextEditor />)
+    act(() => {
+      useUIStore.getState().setEditingText('r')
+    })
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('原文')
+  })
+
+  it('writes the label without resizing the shape', () => {
+    render(<TextEditor />)
+    act(() => {
+      useUIStore.getState().setEditingText('r')
+    })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '很长很长的一段文字' } })
+    const node = useDocumentStore.getState().doc.nodes.r!
+    expect(node.label?.text).toBe('很长很长的一段文字')
+    expect(node.width).toBe(200)
+    expect(node.height).toBe(100)
+  })
+
+  it('creates a label on a shape that had none', () => {
+    const doc = emptyDoc()
+    doc.nodes.r2 = createRect({ id: 'r2', x: 0, y: 0, width: 100, height: 50 })
+    doc.childrenByParent[ROOT] = ['r2']
+    useDocumentStore.getState().loadDoc(doc)
+    render(<TextEditor />)
+    act(() => {
+      useUIStore.getState().setEditingText('r2')
+    })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '新文字' } })
+    expect(useDocumentStore.getState().doc.nodes.r2!.label?.text).toBe('新文字')
+  })
+
+  it('is one history step, undone back to the original label', () => {
+    render(<TextEditor />)
+    act(() => {
+      useUIStore.getState().setEditingText('r')
+    })
+    const ta = screen.getByRole('textbox')
+    fireEvent.change(ta, { target: { value: '一' } })
+    fireEvent.change(ta, { target: { value: '一二' } })
+    fireEvent.keyDown(ta, { key: 'Escape' })
+    expect(useDocumentStore.getState().historyDepth()).toBe(1)
+    act(() => {
+      useDocumentStore.getState().undo()
+    })
+    expect(useDocumentStore.getState().doc.nodes.r!.label?.text).toBe('原文')
+  })
+
+  it('styles the textarea over the shape, centred and with the label size', () => {
+    render(<TextEditor />)
+    act(() => {
+      useUIStore.getState().setEditingText('r')
+    })
+    const ta = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(ta.style.left).toBe('10px')
+    expect(ta.style.top).toBe('20px')
+    expect(ta.style.width).toBe('200px')
+    expect(ta.style.height).toBe('100px')
+    expect(ta.style.fontSize).toBe('18px')
+    expect(ta.style.textAlign).toBe('center')
   })
 })

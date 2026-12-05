@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { isLabelable } from '@/editor/model/nodeKinds'
 import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
+import { makeHandTool } from '@/editor/tools/handTool'
 import { makePenTool } from '@/editor/tools/penTool'
 import { makeConnectorTool } from '@/editor/tools/connectorTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
@@ -12,11 +14,13 @@ import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { ConnectorNodeView, GroupNodeView, ShapeNode } from './ShapeNode'
 import { Guides } from './Guides'
+import { Grid } from './Grid'
 import { PathEditOverlay } from './PathEditOverlay'
 import { SelectionOverlay } from './SelectionOverlay'
 import { TextEditor } from './TextEditor'
 import { TransformHandles } from './TransformHandles'
 import { useVisibleNodeSet } from './useVisibleNodes'
+import { wheelZoom } from './wheelZoom'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
@@ -37,7 +41,7 @@ function DraftPreview() {
   const draft = useUIStore((s) => s.draft)
   const zoom = useUIStore((s) => s.viewport.zoom)
   if (!draft) return null
-  const { rect } = draft
+  const rect = draft.rect
   const common = {
     'data-draft': true,
     fill: 'var(--accent)',
@@ -72,6 +76,36 @@ function DraftPreview() {
   return <rect {...common} x={n(rect.x)} y={n(rect.y)} width={n(rect.width)} height={n(rect.height)} />
 }
 
+/**
+ * The pen's rubber-band segment: a dashed line from the last placed anchor to
+ * the cursor, plus a dot on the anchor, so the next point is predictable
+ * before it is committed.
+ */
+function PenPreview() {
+  const preview = useUIStore((s) => s.penPreview)
+  const zoom = useUIStore((s) => s.viewport.zoom)
+  if (!preview) return null
+  return (
+    <g data-pen-preview="true">
+      <line
+        x1={n(preview.from.x)}
+        y1={n(preview.from.y)}
+        x2={n(preview.to.x)}
+        y2={n(preview.to.y)}
+        stroke="var(--accent)"
+        strokeWidth={n(1 / zoom)}
+        strokeDasharray={`${n(4 / zoom)} ${n(4 / zoom)}`}
+      />
+      <circle
+        cx={n(preview.to.x)}
+        cy={n(preview.to.y)}
+        r={n(3 / zoom)}
+        fill="var(--accent)"
+      />
+    </g>
+  )
+}
+
 // The select tool is always available; other tools register themselves in their own modules.
 registerTool('select', makeSelectTool)
 registerTool({
@@ -81,6 +115,7 @@ registerTool({
   text: () => makeTextTool(),
   pen: () => makePenTool(),
   connector: () => makeConnectorTool(),
+  hand: () => makeHandTool(),
 })
 
 /**
@@ -124,6 +159,17 @@ export function Canvas() {
     return () => tool?.onDeactivate?.()
   }, [tool])
 
+  // React's onWheel is passive, so the page would still scroll behind the
+  // canvas. A native non-passive listener on the host lets the canvas own the
+  // wheel: it zooms, and the browser never scrolls the surrounding page.
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const onWheel = (e: WheelEvent): void => e.preventDefault()
+    host.addEventListener('wheel', onWheel, { passive: false })
+    return () => host.removeEventListener('wheel', onWheel)
+  }, [])
+
   const toWorldEvent = (e: React.PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top }
@@ -141,6 +187,11 @@ export function Canvas() {
 
   const visible = useVisibleNodeSet(doc, viewport, size)
   const top = doc.childrenByParent.root ?? []
+  // A middle-button drag pans from any tool, the way every design editor works.
+  // The pan itself is the hand tool's behaviour, so it is delegated to it rather
+  // than duplicated; the active tool is left alone so the drag does not switch.
+  const pan = useMemo(() => makeHandTool(), [])
+  const middle = useRef(false)
 
   return (
     <div ref={hostRef} className="canvas-host">
@@ -156,11 +207,44 @@ export function Canvas() {
           // Keep later pointer events flowing to the canvas even when the
           // pointer leaves it, so a drag is not lost halfway.
           e.currentTarget.setPointerCapture?.(e.pointerId)
+          if (e.button === 1) {
+            e.preventDefault()
+            middle.current = true
+            pan.onPointerDown(toWorldEvent(e))
+            return
+          }
           tool?.onPointerDown(toWorldEvent(e))
         }}
-        onPointerMove={(e) => tool?.onPointerMove(toWorldEvent(e))}
-        onPointerUp={(e) => tool?.onPointerUp(toWorldEvent(e))}
-        onPointerCancel={(e) => tool?.onPointerUp(toWorldEvent(e))}
+        onPointerMove={(e) => {
+          if (middle.current) pan.onPointerMove(toWorldEvent(e))
+          else tool?.onPointerMove(toWorldEvent(e))
+        }}
+        onPointerUp={(e) => {
+          if (middle.current) {
+            pan.onPointerUp(toWorldEvent(e))
+            middle.current = false
+            return
+          }
+          tool?.onPointerUp(toWorldEvent(e))
+        }}
+        onPointerCancel={(e) => {
+          if (middle.current) {
+            pan.onPointerUp(toWorldEvent(e))
+            middle.current = false
+            return
+          }
+          tool?.onPointerUp(toWorldEvent(e))
+        }}
+        onWheel={(e) => {
+          // Wheel zooms around the cursor. React attaches wheel listeners
+          // passively, so preventDefault here would warn; the host div below
+          // owns the non-passive listener that stops the page from scrolling.
+          const rect = e.currentTarget.getBoundingClientRect()
+          const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+          const v = useUIStore.getState().viewport
+          const next = wheelZoom(v, screen, e.deltaY, { pinch: e.ctrlKey || e.metaKey })
+          if (next !== v) useUIStore.getState().setViewport(next)
+        }}
         onDoubleClick={(e) => {
           const id = hitIdFrom(e.target)
           const node = id ? doc.nodes[id] : undefined
@@ -172,12 +256,17 @@ export function Canvas() {
             // Double-click a path to enter path editing mode.
             useSelectionStore.getState().select([node.id])
             useUIStore.getState().setPathEditing(node.id)
+          } else if (node && isLabelable(node)) {
+            // Any other shape: double-click edits the text inside it.
+            useSelectionStore.getState().select([node.id])
+            useUIStore.getState().setEditingText(node.id)
           } else if (!node) {
             // Double-click empty space exits path editing.
             useUIStore.getState().setPathEditing(null)
           }
         }}
       >
+        <Grid />
         <g transform={`translate(${n(viewport.tx)},${n(viewport.ty)}) scale(${n(viewport.zoom)})`}>
           <g data-layer="shapes">
             {top.map((id) => {
@@ -196,6 +285,7 @@ export function Canvas() {
           <g data-layer="overlay" pointerEvents="none">
             <SelectionOverlay />
             <DraftPreview />
+            <PenPreview />
             <Guides />
             <PathEditOverlay />
             <TransformHandles />

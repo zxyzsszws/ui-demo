@@ -319,6 +319,7 @@ input[type='search'] {
 
 .number-field input,
 .select-field select,
+.select-field input,
 .color-hex {
   width: 100%;
   min-width: 0;
@@ -332,6 +333,7 @@ input[type='search'] {
 
 .number-field input:hover,
 .select-field select:hover,
+.select-field input:hover,
 .color-hex:hover {
   border-color: var(--border-strong);
 }

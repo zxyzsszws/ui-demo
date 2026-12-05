@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react'
-import type { ArrowHead, SceneNode, TextAlign } from '@/editor/model/types'
+import { isLabelable } from '@/editor/model/nodeKinds'
+import type { ArrowHead, SceneNode, TextAlign, TextLabel } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { ColorField } from './ColorField'
 import { NumberInput } from './NumberInput'
 import { Section } from './Section'
+
+/** The label a node carries, or the defaults a new one would get. */
+function labelOf(node: SceneNode): TextLabel {
+  return node.label ?? { text: '', fontSize: 16, color: 'auto' }
+}
 
 /** The common value of a field across the selection; null when they disagree. */
 function common<T>(nodes: SceneNode[], get: (n: SceneNode) => T): T | null {
@@ -106,6 +112,7 @@ export function PropertiesPanel() {
   const allRects = nodes.every((n) => n.type === 'rect')
   const allTexts = nodes.every((n) => n.type === 'text')
   const allConnectors = nodes.every((n) => n.type === 'connector')
+  const allLabelable = nodes.every((n) => isLabelable(n))
   const fill = common(nodes, (n) => n.fill?.color ?? null)
   const strokeColor = common(nodes, (n) => n.stroke?.color ?? null)
   const strokeWidth = common(nodes, (n) => n.stroke?.width ?? 0)
@@ -251,6 +258,55 @@ export function PropertiesPanel() {
                 {label.slice(0, 1)}
               </button>
             ))}
+          </div>
+        </Section>
+      )}
+
+      {allLabelable && (
+        <Section title="内嵌文字">
+          <label className="select-field">
+            <span className="number-field-label">文字</span>
+            <input
+              aria-label="图形文字"
+              className="text-field"
+              type="text"
+              value={common(nodes, (n) => labelOf(n).text) ?? ''}
+              placeholder="双击图形也可编辑"
+              onChange={(e) => {
+                const text = e.target.value
+                edit((n) => (isLabelable(n) ? { label: { ...labelOf(n), text } } : null))
+              }}
+            />
+          </label>
+          <div className="field-grid">
+            <NumberInput
+              label="文字字号"
+              value={common(nodes, (n) => labelOf(n).fontSize)}
+              min={1}
+              onCommit={(v) =>
+                edit((n) => (isLabelable(n) ? { label: { ...labelOf(n), fontSize: v } } : null))
+              }
+            />
+            <ColorField
+              label="文字颜色"
+              value={common(nodes, (n) => (labelOf(n).color === 'auto' ? null : labelOf(n).color))}
+              onChange={(hex) =>
+                edit((n) => (isLabelable(n) ? { label: { ...labelOf(n), color: hex } } : null))
+              }
+            />
+          </div>
+          <div className="align-buttons" role="group" aria-label="文字颜色模式">
+            <button
+              type="button"
+              aria-label="文字自动配色"
+              title="按填充自动取黑或白"
+              aria-pressed={common(nodes, (n) => labelOf(n).color) === 'auto'}
+              onClick={() =>
+                edit((n) => (isLabelable(n) ? { label: { ...labelOf(n), color: 'auto' } } : null))
+              }
+            >
+              自动配色
+            </button>
           </div>
         </Section>
       )}

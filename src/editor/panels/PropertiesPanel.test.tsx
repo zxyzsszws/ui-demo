@@ -171,4 +171,41 @@ describe('PropertiesPanel', () => {
     const node = useDocumentStore.getState().doc.nodes.c!
     expect(node.type === 'connector' && node.arrow).toBe('both')
   })
+
+  it('shows the label field for shapes but not for text nodes or connectors', () => {
+    render(<PropertiesPanel />)
+    expect(screen.queryByLabelText('图形文字')).not.toBeNull()
+    act(() => {
+      seed([createText({ id: 't', x: 0, y: 0, text: '你好' })])
+    })
+    expect(screen.queryByLabelText('图形文字')).toBeNull()
+    act(() => {
+      seed([createConnector({ id: 'c', x: 0, y: 0, from: { point: { x: 0, y: 0 } }, to: { point: { x: 1, y: 0 } } })])
+    })
+    expect(screen.queryByLabelText('图形文字')).toBeNull()
+  })
+
+  it('writes the label text onto the selected shape', () => {
+    render(<PropertiesPanel />)
+    fireEvent.change(field('图形文字'), { target: { value: '按钮' } })
+    expect(useDocumentStore.getState().doc.nodes.a!.label?.text).toBe('按钮')
+  })
+
+  it('edits the label font size and resets the colour to auto', () => {
+    seed([
+      createRect({
+        id: 'a',
+        x: 0,
+        y: 0,
+        label: { text: '标题', fontSize: 16, color: '#FF0000' },
+      }),
+    ])
+    render(<PropertiesPanel />)
+    fireEvent.change(field('文字字号'), { target: { value: '24' } })
+    fireEvent.keyDown(field('文字字号'), { key: 'Enter' })
+    const label = useDocumentStore.getState().doc.nodes.a!.label!
+    expect(label.fontSize).toBe(24)
+    fireEvent.click(screen.getByLabelText('文字自动配色'))
+    expect(useDocumentStore.getState().doc.nodes.a!.label!.color).toBe('auto')
+  })
 })
