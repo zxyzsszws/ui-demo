@@ -47,26 +47,17 @@
 
 ## 三、当前代码状态（磁盘真实状态）
 
-**HEAD**: `50d3403`（上一会话最后一个提交，本轮改动**全部未提交**）
+**分支**: `claude`（新会话创建，本轮所有提交都在这条分支上）
 
-```
- M .gitignore
- M src/editor/tools/pathEdit.test.ts
- M src/editor/tools/pathEdit.ts
- M src/editor/tools/penTool.test.ts
- M src/editor/tools/penTool.ts
-?? .aoci/
-?? .gitattributes
-?? AGENTS.md
-?? aoci.code.txt
-?? aoci.meta.txt
-?? aoci.txt
-?? src/editor/model/pathBox.test.ts
-?? src/editor/model/pathBox.ts
-?? src/editor/render/Canvas.pen.test.tsx
-```
+已提交：
+- `e266f6d` chore(aoci) — AOCI 认知索引与 Agent 集成
+- `800b1fc` fix(pen) — 钢笔坐标修复
+- `245ba8e` docs — 第二轮交接文档
+- `0d5855f` refactor(model) — 节点类型注册表（扩展接口）
+- `80651d1` feat(model) — 连线节点与派生几何
+- `f3b2716` feat(tools) — 连线工具与箭头样式
 
-`?? .aoci/ *.txt AGENTS.md .gitattributes` 是上一会话 AOCI 认知建立的产物，与本轮功能无关，但属于仓库管理资产。
+**需求 4（扩展接口）、需求 1（连线）、需求 2（内嵌文字）、追加需求（无限画板）、需求 3 的剩余部分均已完成**，见第九节。
 
 ## 四、已完成：钢笔坐标偏差修复
 
@@ -116,52 +107,43 @@
 - `npx tsc -b` 类型检查干净。
 - 本次修复**未提交**（建议单独提交为 `fix(pen): anchors land where the pointer clicked`）。
 
-## 五、未开工：其余三项需求
+## 五、其余三项需求（已完成）
 
-### 1. 图形间连线 `connector`
+### 1. 图形间连线 `connector` — 已完成
 
-需要改的文件（预判）：
+- `model/types.ts`：`ConnectorNode`、`ConnectorEnd`、`ArrowHead`。
+- `model/connector.ts`：端点求解（绑定边中点，跟随图形旋转）、最近边、箭头几何。
+- `model/nodeKinds.ts`：kind 注册表，`connector` 是其中一项。
+- `render/nodeRenderers.tsx` / `ShapeNode.tsx`：`ConnectorShape` + `ConnectorNodeView`（唯一需要 document 的叶子）。
+- `tools/connectorTool.ts`：从图形拖到图形，落点取最近边；同一图形不建线。
+- `store/documentStore.ts`：`syncConnectorBounds` 每次 mutate 同步派生包围盒。
+- `io/exportSvg.ts`：导出连线与箭头。
+- 删除绑定图形时连线级联删除。
 
-- `model/types.ts` — 加 `ConnectorNode`，`NodeType` 加 `'connector'`。
-- `model/factory.ts` — `createConnector`。
-- `model/connector.ts`（新）— 端点求解：`{nodeId, side}` → 世界坐标；图形旋转后仍取旋转后的边中点。
-- `render/ShapeNode.tsx` — 渲染 connector（线 + 可选箭头）。
-- `io/exportSvg.ts` — 导出。
-- `io/fileIO.ts` — `NODE_TYPES` 白名单加 `'connector'`（**容易漏**）。
-- `tools/` 新工具 + `Canvas.tsx` 悬停锚点。
-- 删除节点时级联删除连线（`documentStore.removeNodes`）。
+### 2. 图形内嵌文字 `label` — 已完成
 
-### 2. 图形内嵌文字 `label`
+- `model/types.ts`：`BaseNode.label?: TextLabel`（内容 + 字号 + 颜色，`color: 'auto'` 按填充取黑/白）。
+- `model/label.ts`：`labelLines`（按空格换行，超长单词按字符断开）、`labelBox`、`labelLayout`（画布/编辑器/导出共用）、`labelColorFor`（亮度对比）。
+- `model/nodeKinds.ts`：`labelable` 标志，`isLabelable()`；text 和 connector 为 false。
+- `render/nodeRenderers.tsx`：`NodeLabel` 在节点本地坐标系居中绘制，`pointerEvents="none"`，继承的 stroke 被清成 none。
+- `render/TextEditor.tsx`：同一个编辑器同时编辑 text 节点和图形 label；编辑 label 时不改图形尺寸。
+- `render/Canvas.tsx`：双击任意可承载文字的图形进入 label 编辑。
+- `panels/PropertiesPanel.tsx`：「内嵌文字」区块：文字、字号、颜色、自动配色。
+- `io/exportSvg.ts` + `nodeKinds.nodeLabelSvg`：导出 `<text>`，带与图形相同的 rotate 变换，转义文本。
+- `store/pruneStores.ts`：editingTextId 对可编辑文字的图形保持有效。
 
-- `model/types.ts` — `BaseNode` 加 `label?: TextLabel`。
-- `render/ShapeNode.tsx` — 图形中央绘制文字（`pointerEvents="none"`）。
-- `render/TextEditor.tsx` — 支持编辑 label（当前只认 `TextNode`）。
-- `Canvas.tsx` — 双击图形进入 label 编辑。
-- `io/exportSvg.ts` — 导出文字。
-- `panels/PropertiesPanel.tsx` — label 字段。
+### 3. 图形类型扩展接口 — 已完成
 
-### 3. 图形类型扩展接口
+`model/nodeKinds.ts` 的 `NODE_KINDS` 是唯一注册表：`create` / `element` / `labelable` / `geometryAttrs` / `content` / `scaleExtras`。
+`render/nodeRenderers.tsx` 的 `RENDERERS: Record<Exclude<LeafType,'connector'>, ...>` 用类型强制新 kind 必须有渲染器。
 
-目标：新增一种图形不再需要改 5 处 switch。当前散落的 switch：
+### 4. 无限画板：缩放与平移 — 已完成
 
-- `render/ShapeNode.tsx` 的 `shapeFor()`
-- `io/exportSvg.ts` 的 `nodeSvg()`
-- `io/fileIO.ts` 的 `NODE_TYPES`
-- `model/factory.ts` 各 `createX`
-- `model/transform.ts` 的 `scaleExtras`
-
-建议做一个 node-kind 注册表（kind → 渲染函数 / 导出函数 / 工厂 / 缩放规则），`NodeType` 从注册表推导。
-
-### 4. 无限画板：缩放与平移
-
-追加需求，完全未开工。现状：
-
-- 缩放有 `viewport.ts` 的 `zoomAt`/`clampZoom`（0.02–64），快捷键 `view.zoomIn/Out/fit/zoom100` 已接。
-- **平移完全没有**：`shortcuts.ts` 有 `tool.hand`，`useKeyboard.ts` 空格切 hand，但 **`Canvas.tsx` 没有注册 `hand` 工具**，空格拖拽无效（账本里已记为 gap）。
-- 没有 `onWheel`，鼠标滚轮不能缩放。
-- 缺：滚轮缩放（以光标为中心）、空格/中键拖拽平移、无限画布视觉（无边界）。
-
-建议新文件 `tools/handTool.ts`，在 `Canvas.tsx` 注册，并加 `onWheel`。
+- **滚轮缩放**：`render/wheelZoom.ts`，以光标为锚点，普通滚轮与触控板捏合（ctrl+wheel）两档速率，仅垂直 delta 触发缩放，钳制 0.02–64。
+- **平移**：新增 `tools/handTool.ts` 并在 `Canvas.tsx` 注册；空格（`useKeyboard` 已切 hand）+ 左键拖拽可平移。
+- **中键拖拽平移**：任意工具下都可，不切换工具、不改选择。
+- **无限画布视觉**：新增 `render/Grid.tsx` 点阵背景，随视口平移、随缩放阶梯加密，永不截断内容；`--grid-dot` 令牌。
+- **页面不跟着滚**：宿主 div 上挂非被动 `wheel` 监听器阻止默认行为（React 的 onWheel 是被动的）。
 
 ---
 
@@ -170,28 +152,61 @@
 1. **全量测试**：已通过（43 文件 / 432 测试），无需重跑，除非又改了代码。
 2. **类型检查**：`npx tsc -b` 当前干净。
 3. **AOCI**：本会话经历过 context compaction，新会话若继续业务工作，按 `AGENTS.md` 必须先做一次完整 `aoci_overview`（带 `refresh_reasons=["context_compaction"]` 和新的 `refresh_event_id`），完成 Attestation 后再开工。
-4. **提交策略**：钢笔修复可以单独提交（`fix(pen): anchors land where the pointer clicked`）。
-5. **建议实现顺序**：扩展接口（需求 4）→ 连线（需求 1）→ 内嵌文字（需求 2）→ 无限画板（追加需求）→ 钢笔体验优化（需求 3 剩余部分）。
+4. **提交策略**：按需求拆分提交（见第十节）。
+5. **实现顺序**：已按 扩展接口（需求 4）→ 连线（需求 1）→ 内嵌文字（需求 2）→ 无限画板（追加需求）→ 钢笔体验优化（需求 3 剩余部分）全部完成。
 
 ## 七、需求 3 的剩余部分（体验，非坐标）
 
-坐标偏差已修。用户说"体验很奇怪"，还提到过：没有预览线、画完自动切回选择工具、画完不能再接着画。这些**尚未处理**，属于体验优化，需要再和用户确认优先级。
+坐标偏差已修。用户说"体验很奇怪"，还提到过：没有预览线、画完自动切回选择工具、画完不能再接着画。**这三项已全部处理**：
+
+- **预览线**：`uiStore.penPreview` 记录"最后一个锚点 → 光标"的橡皮筋线段，`Canvas.tsx` 的 `PenPreview` 用虚线画出，并在光标处画一个圆点。拖手柄时不显示。
+- **画完留在钢笔**：`finish()` 不再切回选择工具，画完一条路径后可以直接接着画下一条。测试覆盖了连续画两条。
+- **键盘不生效（真实 bug）**：`useKeyboard` 之前只把按键解析成命令，**从没把按键交给当前工具的 `onKeyDown`**，所以钢笔的 Enter / Esc / Backspace 在真实应用里全部失效。已修复：工具先看按键，未消费才走命令解析。`useKeyboard.test.tsx` 有回归测试。
+- **画完不能再接着画**：同上，`finish()` 不再切换工具。
 
 ## 八、关键文件索引
 
 | 关注点 | 文件 |
 |---|---|
 | 文档模型 | `src/editor/model/types.ts` |
+| **节点 kind 注册表（扩展接口）** | `src/editor/model/nodeKinds.ts` |
 | 路径几何 | `src/editor/model/bezier.ts` |
-| **路径坐标换算（本轮新增）** | `src/editor/model/pathBox.ts` |
+| 路径坐标换算 | `src/editor/model/pathBox.ts` |
+| **内嵌文字几何/换行/配色** | `src/editor/model/label.ts` |
+| 连线几何 | `src/editor/model/connector.ts` |
 | 钢笔 | `src/editor/tools/penTool.ts` |
+| 连线工具 | `src/editor/tools/connectorTool.ts` |
+| **平移工具** | `src/editor/tools/handTool.ts` |
 | 路径编辑操作 | `src/editor/tools/pathEdit.ts` |
 | 画布与事件分发 | `src/editor/render/Canvas.tsx` |
+| **节点渲染注册表** | `src/editor/render/nodeRenderers.tsx` |
 | 节点渲染 | `src/editor/render/ShapeNode.tsx` |
+| **滚轮缩放** | `src/editor/render/wheelZoom.ts` |
+| **无限画布网格** | `src/editor/render/Grid.tsx` |
 | 变换 | `src/editor/model/transform.ts` |
 | 视口 | `src/editor/model/viewport.ts` |
-| 快捷键 | `src/editor/keyboard/shortcuts.ts` |
+| 快捷键 | `src/editor/keyboard/shortcuts.ts`、`useKeyboard.ts` |
 | 导入校验 | `src/editor/io/fileIO.ts` |
 | 导出 | `src/editor/io/exportSvg.ts` |
 | 计划与规格 | `docs/superpowers/plans/`, `docs/superpowers/specs/` |
 | 执行账本 | `.superpowers/sdd/2026-12-03-vector-editor/progress.md` |
+
+## 九、本轮完成的验证
+
+- `npx tsc -b` 干净。
+- 全量 `npx vitest run` 通过（含新增的 label / connector / hand / wheel / grid / pen-preview 测试）。
+- 新增测试文件：`model/label.test.ts`、`render/ShapeLabel.test.tsx`、`render/wheelZoom.test.ts`、`render/Grid.test.tsx`、`tools/handTool.test.ts`。
+- 扩充测试：`TextEditor`（label 编辑）、`PropertiesPanel`（内嵌文字区块）、`Canvas`（滚轮/中键/手型）、`Canvas.pen`（预览线）、`penTool`（预览/留在钢笔）、`useKeyboard`（工具优先看按键）、`pruneStores`（label 编辑态保持）。
+
+## 十、提交拆分建议
+
+1. `feat(model): labels inside shapes` — types/label/nodeKinds/renderers/export/prune。
+2. `feat(ui): edit shape labels in place` — TextEditor/Canvas 双击/PropertiesPanel。
+3. `feat(canvas): infinite canvas with wheel zoom and panning` — handTool/wheelZoom/Grid/Canvas 中键/tokens。
+4. `fix(pen): tool keys reach the pen, and it keeps drawing` — useKeyboard/penTool/penPreview。
+
+## 十一、已知边界（未做，非缺陷）
+
+- 中键拖拽时鼠标指针不变成抓手（需 pointer capture 状态进 React state；视觉小、非必需）。
+- label 超出图形高度不裁剪（交接时定的"可改"项，目前溢出可见）。
+- 连线只能拖端点改绑，不能整条拖动（设计如此）。
