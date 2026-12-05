@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createConnector, createRect } from './factory'
 import {
+  arrowDirections,
   bindEnd,
   connectorBox,
   connectorPoints,
+  curveControls,
   endPosition,
   freeEnd,
   isBindable,
@@ -137,5 +139,72 @@ describe('connector geometry', () => {
     const doc = docWith([connector])
     syncConnectors(doc)
     expect(endPosition(connector.from)).toEqual({ x: 10, y: 20 })
+  })
+})
+
+describe('curved connectors', () => {
+  it('pushes each bound end straight out of the edge it sits on', () => {
+    const from = { nodeId: 'a', side: 'right' as const, x: 100, y: 25 }
+    const to = { nodeId: 'b', side: 'left' as const, x: 300, y: 25 }
+    // Span 200 → pull 80 along the side normals (+x at the right edge, -x at the left).
+    expect(curveControls(from, to)).toEqual([
+      { x: 180, y: 25 },
+      { x: 220, y: 25 },
+    ])
+  })
+
+  it('aims a floating end at the other end', () => {
+    const from = freeEnd({ x: 0, y: 0 })
+    const to = { nodeId: 'b', side: 'bottom' as const, x: 0, y: 100 }
+    const [c1, c2] = curveControls(from, to)
+    expect(c1).toEqual({ x: 0, y: 40 })
+    // The bound end pushes out of its own edge, so the curve arrives from below.
+    expect(c2).toEqual({ x: 0, y: 140 })
+  })
+
+  it('never pulls less than the minimum, however short the span', () => {
+    const from = freeEnd({ x: 0, y: 0 })
+    const to = freeEnd({ x: 10, y: 0 })
+    const [c1, c2] = curveControls(from, to)
+    expect(c1).toEqual({ x: 24, y: 0 })
+    expect(c2).toEqual({ x: -14, y: 0 })
+  })
+
+  it('points arrowheads along the line when straight and along the tangent when curved', () => {
+    const straight = createConnector({
+      id: 's',
+      x: 0,
+      y: 0,
+      from: freeEnd({ x: 0, y: 0 }),
+      to: freeEnd({ x: 100, y: 0 }),
+    })
+    expect(arrowDirections(straight)).toEqual({
+      from: { x: -1, y: 0 },
+      to: { x: 1, y: 0 },
+    })
+
+    const curved = createConnector({
+      id: 'c',
+      x: 0,
+      y: 0,
+      from: { nodeId: 'a', side: 'bottom', x: 0, y: 0 },
+      to: { nodeId: 'b', side: 'top', x: 0, y: 200 },
+      curve: 'curved',
+    })
+    // The curve leaves the bottom edge downwards and arrives at the top edge
+    // from above, so each arrowhead points into the shape it is attached to.
+    expect(arrowDirections(curved).from).toEqual({ x: 0, y: -1 })
+    expect(arrowDirections(curved).to).toEqual({ x: 0, y: 1 })
+  })
+
+  it('has no direction when both ends coincide', () => {
+    const dot = createConnector({
+      id: 'd',
+      x: 0,
+      y: 0,
+      from: freeEnd({ x: 5, y: 5 }),
+      to: freeEnd({ x: 5, y: 5 }),
+    })
+    expect(arrowDirections(dot)).toEqual({ from: null, to: null })
   })
 })

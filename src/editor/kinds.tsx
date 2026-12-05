@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { pathToSvgD } from './model/bezier'
-import { SIDES, connectorPoints, freeEnd } from './model/connector'
+import { SIDES, arrowDirections, connectorPoints, curveControls, endPosition, freeEnd } from './model/connector'
 import { newId } from './model/ids'
 import { LABEL_FONT, layoutLabel } from './model/label'
 import type {
@@ -303,14 +303,6 @@ const group: NodeKind<'group'> = {
   },
 }
 
-/** Unit vector from `a` to `b`, or null when the two points coincide. */
-function unit(a: Vec2, b: Vec2): Vec2 | null {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const length = Math.hypot(dx, dy)
-  return length > 0 ? { x: dx / length, y: dy / length } : null
-}
-
 /** Arrowhead length in world units: grows with the stroke so it stays visible. */
 function arrowSize(strokeWidth: number): number {
   return Math.max(10, strokeWidth * 4)
@@ -332,6 +324,19 @@ function localPoints(node: ConnectorNode): [Vec2, Vec2] {
     { x: from.x - node.x, y: from.y - node.y },
     { x: to.x - node.x, y: to.y - node.y },
   ]
+}
+
+/**
+ * Path data for a curved connector, in the node's local space by default and
+ * in world space when `world` is set.
+ */
+function curveD(node: ConnectorNode, world = false): string {
+  const a = endPosition(node.from)
+  const b = endPosition(node.to)
+  const [c1, c2] = curveControls(node.from, node.to)
+  const shift = world ? { x: 0, y: 0 } : { x: node.x, y: node.y }
+  const p = (v: Vec2): string => `${n(v.x - shift.x)} ${n(v.y - shift.y)}`
+  return `M ${p(a)} C ${p(c1)} ${p(c2)} ${p(b)}`
 }
 
 function isEnd(v: unknown): v is ConnectorEnd {
@@ -367,52 +372,71 @@ const connector: NodeKind<'connector'> = {
       from: partial.from ?? freeEnd({ x: partial.x, y: partial.y }),
       to: partial.to ?? freeEnd({ x: partial.x + 100, y: partial.y }),
       arrow: partial.arrow ?? 'none',
+      curve: partial.curve ?? 'straight',
       ...partial,
     } as ConnectorNode
   },
   render(node) {
     const [from, to] = localPoints(node)
-    const dir = unit(from, to)
     const width = node.stroke?.width ?? 2
     const color = node.stroke?.color ?? '#E6E6E6'
     const size = arrowSize(width)
+    const dirs = arrowDirections(node)
+    const hitWidth = n(Math.max(10, width + 8))
+    const curved = node.curve === 'curved'
+    const line = curved ? (
+      <path d={curveD(node)} fill="none" />
+    ) : (
+      <line x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
+    )
+    const hit = curved ? (
+      <path
+        d={curveD(node)}
+        fill="none"
+        stroke="transparent"
+        strokeWidth={hitWidth}
+        pointerEvents="stroke"
+      />
+    ) : (
+      <line
+        x1={n(from.x)}
+        y1={n(from.y)}
+        x2={n(to.x)}
+        y2={n(to.y)}
+        stroke="transparent"
+        strokeWidth={hitWidth}
+        pointerEvents="stroke"
+      />
+    )
     return (
       <>
         {/* A transparent fat line keeps a thin connector easy to hit. */}
-        <line
-          x1={n(from.x)}
-          y1={n(from.y)}
-          x2={n(to.x)}
-          y2={n(to.y)}
-          stroke="transparent"
-          strokeWidth={n(Math.max(10, width + 8))}
-          pointerEvents="stroke"
-        />
-        <line x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
-        {dir && node.arrow !== 'none' && (
-          <polygon points={arrowPoints(to, dir, size)} fill={color} stroke="none" />
+        {hit}
+        {line}
+        {dirs.to && node.arrow !== 'none' && (
+          <polygon points={arrowPoints(to, dirs.to, size)} fill={color} stroke="none" />
         )}
-        {dir && node.arrow === 'both' && (
-          <polygon points={arrowPoints(from, { x: -dir.x, y: -dir.y }, size)} fill={color} stroke="none" />
+        {dirs.from && node.arrow === 'both' && (
+          <polygon points={arrowPoints(from, dirs.from, size)} fill={color} stroke="none" />
         )}
       </>
     )
   },
   toSvg(_doc, node) {
     const [from, to] = connectorPoints(node)
-    const dir = unit(from, to)
     const color = node.stroke?.color ?? '#E6E6E6'
     const size = arrowSize(node.stroke?.width ?? 2)
+    const dirs = arrowDirections(node)
     const parts = [
-      `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(to.x)}" y2="${n(to.y)}"${rotateAttr(node)} ${styleAttrs(node)}/>`,
+      node.curve === 'curved'
+        ? `<path d="${curveD(node, true)}"${rotateAttr(node)} ${styleAttrs(node)}/>`
+        : `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(to.x)}" y2="${n(to.y)}"${rotateAttr(node)} ${styleAttrs(node)}/>`,
     ]
-    if (dir && node.arrow !== 'none') {
-      parts.push(`<polygon points="${arrowPoints(to, dir, size)}" fill="${color}"/>`)
+    if (dirs.to && node.arrow !== 'none') {
+      parts.push(`<polygon points="${arrowPoints(to, dirs.to, size)}" fill="${color}"/>`)
     }
-    if (dir && node.arrow === 'both') {
-      parts.push(
-        `<polygon points="${arrowPoints(from, { x: -dir.x, y: -dir.y }, size)}" fill="${color}"/>`,
-      )
+    if (dirs.from && node.arrow === 'both') {
+      parts.push(`<polygon points="${arrowPoints(from, dirs.from, size)}" fill="${color}"/>`)
     }
     return parts.join('')
   },
@@ -420,7 +444,8 @@ const connector: NodeKind<'connector'> = {
     return (
       isEnd(raw.from) &&
       isEnd(raw.to) &&
-      (raw.arrow === 'none' || raw.arrow === 'end' || raw.arrow === 'both')
+      (raw.arrow === 'none' || raw.arrow === 'end' || raw.arrow === 'both') &&
+      (raw.curve === undefined || raw.curve === 'straight' || raw.curve === 'curved')
     )
   },
 }

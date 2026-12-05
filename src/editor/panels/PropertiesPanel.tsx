@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { isLabelable } from '@/editor/kinds'
 import { EMPTY_LABEL, LABEL_FONT_SIZE, labelColor } from '@/editor/model/label'
-import type { ConnectorArrow, SceneNode, TextAlign } from '@/editor/model/types'
+import type { ConnectorArrow, ConnectorCurve, SceneNode, TextAlign } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { ColorField } from './ColorField'
@@ -38,6 +38,11 @@ const ARROWS: { value: ConnectorArrow; label: string }[] = [
   { value: 'none', label: '无' },
   { value: 'end', label: '终点' },
   { value: 'both', label: '两端' },
+]
+
+const CURVES: { value: ConnectorCurve; label: string }[] = [
+  { value: 'straight', label: '直线' },
+  { value: 'curved', label: '曲线' },
 ]
 
 /** Debounce window that coalesces rapid property edits into one history step. */
@@ -139,6 +144,26 @@ export function PropertiesPanel() {
 
       {allConnectors && (
         <Section title="连线">
+          <label className="select-field">
+            <span className="number-field-label">线条</span>
+            <select
+              aria-label="线条"
+              value={common(nodes, (n) => (n.type === 'connector' ? n.curve : '')) ?? ''}
+              onChange={(e) => {
+                const curve = e.target.value as ConnectorCurve
+                edit((n) => (n.type === 'connector' ? { curve } : null))
+              }}
+            >
+              <option value="" disabled>
+                混合
+              </option>
+              {CURVES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="select-field">
             <span className="number-field-label">箭头</span>
             <select
