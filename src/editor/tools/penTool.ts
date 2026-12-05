@@ -80,6 +80,7 @@ export function makePenTool(): Tool {
     }
     pathId = null
     pressed = false
+    useUIStore.getState().setPenPreview(null)
     useUIStore.getState().setTool('select')
   }
 
@@ -117,9 +118,20 @@ export function makePenTool(): Tool {
     },
 
     onPointerMove(e) {
-      if (!pressed || e.pointerId !== pointerId || !pathId) return
+      if (!pathId) return
+      if (!pressed) {
+        // Between clicks the guide line runs from the last anchor to the
+        // pointer, so the next segment can be seen before it is placed.
+        const last = points()[points().length - 1]
+        if (last) useUIStore.getState().setPenPreview({ from: { x: last.x, y: last.y }, to: e.world })
+        return
+      }
+      if (e.pointerId !== pointerId) return
       if (!dragged && travel(startScreen, e.screen) < DRAG_THRESHOLD) return
       dragged = true
+      // Pulling a handle shows the handle itself; the guide line would only
+      // sit on top of it.
+      useUIStore.getState().setPenPreview(null)
       const pts = [...points()]
       const last = pts[pts.length - 1]
       if (!last) return
@@ -131,6 +143,9 @@ export function makePenTool(): Tool {
     onPointerUp(e) {
       if (!pressed || e.pointerId !== pointerId) return
       pressed = false
+      // The segment just placed becomes the guide line's new start.
+      const last = points()[points().length - 1]
+      if (last) useUIStore.getState().setPenPreview({ from: { x: last.x, y: last.y }, to: e.world })
     },
 
     onKeyDown(e) {
@@ -148,6 +163,7 @@ export function makePenTool(): Tool {
             open = false
           }
           pathId = null
+          useUIStore.getState().setPenPreview(null)
           pruneStores(useDocumentStore.getState().doc)
         } else {
           writePoints(next)
@@ -159,6 +175,7 @@ export function makePenTool(): Tool {
 
     onDeactivate() {
       if (pathId) finish()
+      else useUIStore.getState().setPenPreview(null)
     },
   }
 }

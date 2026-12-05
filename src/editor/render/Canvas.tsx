@@ -270,6 +270,7 @@ export function Canvas() {
           }
           tool?.onPointerUp(toWorldEvent(e))
         }}
+        onPointerLeave={() => useUIStore.getState().setPenPreview(null)}
         onDoubleClick={(e) => {
           const id = hitIdAt(e.clientX, e.clientY, e.target)
           const node = id ? doc.nodes[id] : undefined

@@ -115,4 +115,22 @@ describe('pen drawn through the canvas', () => {
     expect(d).toBe('M 0 0 L 50 20')
     expect(useUIStore.getState().activeTool).toBe('select')
   })
+
+  it('draws the guide line from the last anchor to the pointer, and drops it when the session ends', () => {
+    const { container } = render(<Canvas />)
+    const svg = container.querySelector('svg')!
+    click(svg, 100, 100)
+    pointer(svg, 'pointermove', 180, 140)
+
+    const guide = document.querySelector('[data-pen-preview] line')!
+    expect(guide).toHaveAttribute('x1', '100')
+    expect(guide).toHaveAttribute('y1', '100')
+    expect(guide).toHaveAttribute('x2', '180')
+    expect(guide).toHaveAttribute('y2', '140')
+
+    act(() => {
+      useUIStore.getState().setTool('select')
+    })
+    expect(document.querySelector('[data-pen-preview]')).toBeNull()
+  })
 })
