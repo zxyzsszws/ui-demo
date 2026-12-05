@@ -1,3 +1,4 @@
+import { isNodeType } from '@/editor/model/nodeKinds'
 import { ROOT, type Doc, type SceneNode } from '@/editor/model/types'
 
 const BAD_FORMAT = '文件格式不正确'
@@ -6,8 +7,6 @@ const BAD_FORMAT = '文件格式不正确'
 export function exportJson(doc: Doc): string {
   return JSON.stringify({ version: 1, doc }, null, 2)
 }
-
-const NODE_TYPES = new Set(['rect', 'ellipse', 'line', 'path', 'text', 'group'])
 
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
@@ -19,8 +18,7 @@ function validNode(n: unknown): n is SceneNode {
   const o = n as Record<string, unknown>
   return (
     typeof o.id === 'string' &&
-    typeof o.type === 'string' &&
-    NODE_TYPES.has(o.type) &&
+    isNodeType(o.type) &&
     typeof o.name === 'string' &&
     (o.parentId === null || typeof o.parentId === 'string') &&
     isFiniteNumber(o.x) &&

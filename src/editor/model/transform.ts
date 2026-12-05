@@ -1,4 +1,5 @@
 import { rotatePoint } from './geometry'
+import { scaleNodeExtras } from './nodeKinds'
 import type { NodeId, Rect, SceneNode, Vec2 } from './types'
 
 export type HandleId =
@@ -53,8 +54,8 @@ function scaleExtras(node: SceneNode, patch: Patch, sx: number, sy: number): voi
       dash: node.stroke.dash ? node.stroke.dash.map((d) => d * s) : null,
     }
   }
-  if (node.type === 'rect') patch.cornerRadius = node.cornerRadius * s
-  if (node.type === 'text') patch.fontSize = node.fontSize * s
+  // Kind-specific extras (corner radius, font size) come from the kind registry.
+  scaleNodeExtras(node, patch, s)
 }
 
 /**
