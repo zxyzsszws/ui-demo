@@ -1,4 +1,5 @@
-import { createGroup, newId } from '@/editor/model/factory'
+import { createGroup } from '@/editor/model/factory'
+import { newId } from '@/editor/model/ids'
 import { ROOT, type Doc, type NodeId, type SceneNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'

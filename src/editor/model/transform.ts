@@ -1,3 +1,4 @@
+import { scaleNodeExtras } from '@/editor/kinds'
 import { rotatePoint } from './geometry'
 import type { NodeId, Rect, SceneNode, Vec2 } from './types'
 
@@ -43,7 +44,7 @@ function edgesOf(handle: HandleId): { left: boolean; right: boolean; top: boolea
 
 type Patch = Partial<SceneNode> & Record<string, unknown>
 
-/** Scale the visual extras (stroke, dash, radius, font) by the resize factors. */
+/** Scale the visual extras: the stroke, plus whatever the node's kind declares. */
 function scaleExtras(node: SceneNode, patch: Patch, sx: number, sy: number): void {
   const s = Math.max(sx, sy)
   if (node.stroke) {
@@ -53,8 +54,7 @@ function scaleExtras(node: SceneNode, patch: Patch, sx: number, sy: number): voi
       dash: node.stroke.dash ? node.stroke.dash.map((d) => d * s) : null,
     }
   }
-  if (node.type === 'rect') patch.cornerRadius = node.cornerRadius * s
-  if (node.type === 'text') patch.fontSize = node.fontSize * s
+  scaleNodeExtras(node, patch, s)
 }
 
 /**

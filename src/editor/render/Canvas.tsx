@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { isContainer } from '@/editor/kinds'
 import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -182,7 +183,7 @@ export function Canvas() {
               const node = doc.nodes[id]
               // Only reachable nodes are drawn: a culled group has nothing visible below it.
               if (!node || !visible.has(id)) return null
-              return node.type === 'group' ? (
+              return isContainer(node) ? (
                 <GroupNodeView key={id} node={node} doc={doc} visible={visible} />
               ) : (
                 <ShapeNode key={id} node={node} />

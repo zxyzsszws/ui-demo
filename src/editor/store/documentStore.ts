@@ -1,5 +1,6 @@
 import { produce } from 'immer'
 import { create } from 'zustand'
+import { isContainer } from '@/editor/kinds'
 import { bboxOf, unionRects } from '@/editor/model/geometry'
 import { ROOT, type Doc, type NodeId, type Rect, type SceneNode } from '@/editor/model/types'
 
@@ -35,7 +36,7 @@ function syncGroupBounds(doc: Doc): void {
   const compute = (id: NodeId): Rect | null => {
     const node = doc.nodes[id]
     if (!node) return null
-    if (node.type !== 'group') return bboxOf(node)
+    if (!isContainer(node)) return bboxOf(node)
     const kids = doc.childrenByParent[id] ?? []
     const rects: Rect[] = []
     for (const kid of kids) {
