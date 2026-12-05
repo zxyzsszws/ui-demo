@@ -1,15 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isContainer, isLabelable } from '@/editor/kinds'
-import { screenToWorld } from '@/editor/model/viewport'
+import { screenToWorld, zoomAt } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeConnectorTool } from '@/editor/tools/connectorTool'
+import { makeHandTool } from '@/editor/tools/handTool'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makePenTool } from '@/editor/tools/penTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { makeTextTool } from '@/editor/tools/textTool'
-import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
+import { getTool, registerTool, useActiveTool, type Tool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { ConnectorOverlay } from './ConnectorOverlay'
@@ -21,6 +22,9 @@ import { TransformHandles } from './TransformHandles'
 import { useVisibleNodeSet } from './useVisibleNodes'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
+
+/** Zoom change per wheel pixel: a 100px notch scales by about 1.16. */
+const WHEEL_ZOOM = 0.0015
 
 /** The transform handle under the pointer, if any. */
 function handleIdFrom(target: EventTarget | null): HandleId | null {
@@ -94,6 +98,7 @@ registerTool({
   text: () => makeTextTool(),
   pen: () => makePenTool(),
   connector: () => makeConnectorTool(),
+  hand: () => makeHandTool(),
 })
 
 /**
@@ -109,7 +114,12 @@ export function Canvas() {
   const viewport = useUIStore((s) => s.viewport)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const hostRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const tool = useActiveTool()
+  const hand = useMemo(() => getTool('hand'), [])
+  /** The tool owning the pointer gesture in progress: the active one, or the hand for a middle-button pan. */
+  const gesture = useRef<Tool | null>(null)
+  const [panning, setPanning] = useState(false)
 
   // jsdom has no layout: getBoundingClientRect returns zeros and ResizeObserver
   // is absent, so the size stays 0×0 and culling is skipped there.
@@ -129,6 +139,24 @@ export function Canvas() {
     const ro = new ResizeObserver(measure)
     ro.observe(host)
     return () => ro.disconnect()
+  }, [])
+
+  // Wheel zooms about the cursor. The listener is native and non-passive so the
+  // page never scrolls or pinch-zooms underneath the canvas.
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      const rect = svg.getBoundingClientRect()
+      const at = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      const { viewport: v, setViewport } = useUIStore.getState()
+      // A trackpad reports lines; a mouse wheel reports pixels.
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+      setViewport(zoomAt(v, at, v.zoom * Math.exp(-delta * WHEEL_ZOOM)))
+    }
+    svg.addEventListener('wheel', onWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', onWheel)
   }, [])
 
   // Run the tool's lifecycle hooks when the active tool instance changes.
@@ -159,22 +187,39 @@ export function Canvas() {
   return (
     <div ref={hostRef} className="canvas-host">
       <svg
+        ref={svgRef}
         className="canvas-svg"
         data-testid="canvas"
         role="application"
         aria-label="画布"
         width={size.width}
         height={size.height}
-        style={{ cursor: tool?.cursor ?? 'default' }}
+        style={{ cursor: panning ? 'grabbing' : (tool?.cursor ?? 'default') }}
         onPointerDown={(e) => {
+          // The middle button pans for the length of this drag, whatever tool is active.
+          const middlePan = e.button === 1 && hand !== null
+          if (middlePan) {
+            e.preventDefault()
+            setPanning(true)
+          }
+          const owner = middlePan ? hand : tool
+          gesture.current = owner
           // Keep later pointer events flowing to the canvas even when the
           // pointer leaves it, so a drag is not lost halfway.
           e.currentTarget.setPointerCapture?.(e.pointerId)
-          tool?.onPointerDown(toWorldEvent(e))
+          owner?.onPointerDown(toWorldEvent(e))
         }}
-        onPointerMove={(e) => tool?.onPointerMove(toWorldEvent(e))}
-        onPointerUp={(e) => tool?.onPointerUp(toWorldEvent(e))}
-        onPointerCancel={(e) => tool?.onPointerUp(toWorldEvent(e))}
+        onPointerMove={(e) => (gesture.current ?? tool)?.onPointerMove(toWorldEvent(e))}
+        onPointerUp={(e) => {
+          ;(gesture.current ?? tool)?.onPointerUp(toWorldEvent(e))
+          gesture.current = null
+          setPanning(false)
+        }}
+        onPointerCancel={(e) => {
+          ;(gesture.current ?? tool)?.onPointerUp(toWorldEvent(e))
+          gesture.current = null
+          setPanning(false)
+        }}
         onDoubleClick={(e) => {
           const id = hitIdFrom(e.target)
           const node = id ? doc.nodes[id] : undefined
