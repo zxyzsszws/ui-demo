@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { pathToSvgD } from '@/editor/model/bezier'
-import { connectorEndpoints } from '@/editor/model/connector'
+import { arrowHeadPath, arrowLength, connectorEndpoints } from '@/editor/model/connector'
 import type { LeafType } from '@/editor/model/nodeKinds'
 import type {
   ConnectorNode,
@@ -92,12 +92,23 @@ export function ConnectorShape({ node, doc }: { node: ConnectorNode; doc: Doc })
   const ends = connectorEndpoints(node.from, node.to, doc.nodes)
   if (!ends) return <line x1={0} y1={0} x2={0} y2={0} />
   const [a, b] = ends
+  const size = arrowLength(node.stroke?.width ?? 2)
+  const color = node.stroke?.color ?? '#E6E6E6'
+  const local = (p: { x: number; y: number }) => ({ x: p.x - node.x, y: p.y - node.y })
   return (
-    <line
-      x1={n(a.x - node.x)}
-      y1={n(a.y - node.y)}
-      x2={n(b.x - node.x)}
-      y2={n(b.y - node.y)}
-    />
+    <>
+      <line
+        x1={n(a.x - node.x)}
+        y1={n(a.y - node.y)}
+        x2={n(b.x - node.x)}
+        y2={n(b.y - node.y)}
+      />
+      {(node.arrow === 'end' || node.arrow === 'both') && (
+        <path data-arrow="end" d={arrowHeadPath(local(b), local(a), size)} fill={color} stroke="none" />
+      )}
+      {node.arrow === 'both' && (
+        <path data-arrow="start" d={arrowHeadPath(local(a), local(b), size)} fill={color} stroke="none" />
+      )}
+    </>
   )
 }

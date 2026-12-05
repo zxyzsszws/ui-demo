@@ -3,7 +3,15 @@ import type { Guide } from '@/editor/model/snap'
 import type { NodeId, NodeType, Rect } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
-export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'hand'
+export type ToolKind =
+  | 'select'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'pen'
+  | 'text'
+  | 'connector'
+  | 'hand'
 
 export interface UIState {
   viewport: Viewport

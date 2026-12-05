@@ -99,7 +99,9 @@ describe('TransformHandles', () => {
   })
 
   it('draws around the union box of a multi-selection', () => {
-    const doc = useDocumentStore.getState().doc
+    // Build the whole document before loading: the store keeps it immutable.
+    const doc = emptyDoc()
+    doc.nodes.r = createRect({ id: 'r', x: 0, y: 0, width: 100, height: 50 })
     doc.nodes.b = createRect({ id: 'b', x: 200, y: 100, width: 100, height: 50 })
     doc.childrenByParent[ROOT] = ['r', 'b']
     useDocumentStore.getState().loadDoc(doc)

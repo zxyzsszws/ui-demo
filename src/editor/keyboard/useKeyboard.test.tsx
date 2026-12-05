@@ -79,7 +79,9 @@ describe('useKeyboard', () => {
   })
 
   it('Enter on a selected path enters path editing', () => {
-    const doc = useDocumentStore.getState().doc
+    // Build the whole document before loading: the store keeps it immutable.
+    const doc = emptyDoc()
+    doc.nodes.a = createRect({ id: 'a', x: 0, y: 0 })
     doc.nodes.p = createPath({ id: 'p', x: 0, y: 0, points: [{ x: 0, y: 0, handleIn: null, handleOut: null }, { x: 10, y: 0, handleIn: null, handleOut: null }] })
     doc.childrenByParent[ROOT] = ['a', 'p']
     useDocumentStore.getState().loadDoc(doc)

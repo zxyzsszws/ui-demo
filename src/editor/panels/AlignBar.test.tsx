@@ -43,9 +43,10 @@ describe('AlignBar', () => {
   })
 
   it('clicking align left moves the selection', () => {
-    const doc = useDocumentStore.getState().doc
-    doc.nodes.b = { ...doc.nodes.b!, x: 50 }
-    useDocumentStore.getState().loadDoc(doc)
+    // Mutate through the store; the loaded document is immutable.
+    useDocumentStore.getState().mutate((d) => {
+      d.nodes.b!.x = 50
+    })
     useSelectionStore.getState().select(['a', 'b'])
     render(<AlignBar />)
     act(() => {

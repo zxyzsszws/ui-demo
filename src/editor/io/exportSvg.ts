@@ -1,6 +1,14 @@
+import { arrowHeadPath, arrowLength, connectorEndpoints } from '@/editor/model/connector'
 import { bboxOf, unionRects } from '@/editor/model/geometry'
 import { nodeElement, nodeGeometrySvg } from '@/editor/model/nodeKinds'
-import { ROOT, type Doc, type NodeId, type Rect, type SceneNode } from '@/editor/model/types'
+import {
+  ROOT,
+  type ConnectorNode,
+  type Doc,
+  type NodeId,
+  type Rect,
+  type SceneNode,
+} from '@/editor/model/types'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
@@ -51,7 +59,28 @@ function nodeSvg(doc: Doc, node: SceneNode): string {
   // paint are common to every leaf and stay here so their order is uniform.
   const { element, content } = nodeElement(node)
   const geometry = nodeGeometrySvg(node, { doc })
-  return `<${element} ${geometry}${rotateAttr(node)} ${styleAttrs(node)}>${content}</${element}>`
+  const base = `<${element} ${geometry}${rotateAttr(node)} ${styleAttrs(node)}>${content}</${element}>`
+  return node.type === 'connector' ? base + connectorArrows(doc, node) : base
+}
+
+/**
+ * Arrow heads for a connector, in world coordinates. They are drawn as plain
+ * filled paths rather than SVG markers so the exported file needs no <defs>
+ * and every renderer shows the same head.
+ */
+function connectorArrows(doc: Doc, node: ConnectorNode): string {
+  if (node.arrow === 'none') return ''
+  const ends = connectorEndpoints(node.from, node.to, doc.nodes)
+  if (!ends) return ''
+  const [a, b] = ends
+  const size = arrowLength(node.stroke?.width ?? 2)
+  const color = node.stroke?.color ?? '#E6E6E6'
+  const head = (tip: typeof a, from: typeof a): string =>
+    `<path d="${arrowHeadPath(tip, from, size)}" fill="${color}" stroke="none"/>`
+  const parts: string[] = []
+  if (node.arrow === 'end' || node.arrow === 'both') parts.push(head(b, a))
+  if (node.arrow === 'both') parts.push(head(a, b))
+  return parts.join('')
 }
 
 /** The content box: the selection's union when ids are given, else all visible top-level nodes. */

@@ -200,11 +200,15 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     redoStack = []
     txDepth = 0
     txBase = null
-    // A loaded document may carry stale derived geometry; settle it once.
-    const settled = produce(doc, (draft) => {
-      syncGroupBounds(draft)
-      syncConnectorBounds(draft)
-    })
+    // Settle stale derived geometry on a copy, so the caller's document object
+    // is neither frozen by Immer nor mutated behind its back.
+    const settled = produce(
+      { nodes: { ...doc.nodes }, childrenByParent: { ...doc.childrenByParent }, pageBounds: doc.pageBounds },
+      (draft) => {
+        syncGroupBounds(draft)
+        syncConnectorBounds(draft)
+      },
+    )
     set({ doc: settled })
   },
 }))

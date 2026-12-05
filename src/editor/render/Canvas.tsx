@@ -5,6 +5,7 @@ import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makePenTool } from '@/editor/tools/penTool'
+import { makeConnectorTool } from '@/editor/tools/connectorTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { makeTextTool } from '@/editor/tools/textTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
@@ -79,6 +80,7 @@ registerTool({
   line: () => makeShapeTool('line'),
   text: () => makeTextTool(),
   pen: () => makePenTool(),
+  connector: () => makeConnectorTool(),
 })
 
 /**

@@ -62,7 +62,9 @@ describe('select tool dragging a shape', () => {
   })
 
   it('dragging a shape that is part of a multi-selection moves the whole selection', () => {
-    const doc = useDocumentStore.getState().doc
+    // Build the whole document before loading: the store keeps it immutable.
+    const doc = emptyDoc()
+    doc.nodes.a = createRect({ id: 'a', x: 0, y: 0, width: 100, height: 50 })
     doc.nodes.b = createRect({ id: 'b', x: 200, y: 0, width: 100, height: 50 })
     doc.childrenByParent[ROOT] = ['a', 'b']
     useDocumentStore.getState().loadDoc(doc)

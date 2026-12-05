@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEllipse, createRect, createText } from '@/editor/model/factory'
+import { createConnector, createEllipse, createRect, createText } from '@/editor/model/factory'
 import { ROOT, emptyDoc, type SceneNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -151,5 +151,24 @@ describe('PropertiesPanel', () => {
     fireEvent.change(field('不透明度'), { target: { value: '50' } })
     fireEvent.keyDown(field('不透明度'), { key: 'Enter' })
     expect(useDocumentStore.getState().doc.nodes.a!.opacity).toBe(0.5)
+  })
+
+  it('offers an arrow control only for connectors', () => {
+    seed([createRect({ id: 'a', x: 0, y: 0 })])
+    const { unmount } = render(<PropertiesPanel />)
+    expect(screen.queryByLabelText('箭头')).toBeNull()
+    unmount()
+
+    seed([createConnector({ id: 'c', x: 0, y: 0, from: { point: { x: 0, y: 0 } }, to: { point: { x: 100, y: 0 } } })])
+    render(<PropertiesPanel />)
+    expect(screen.getByLabelText('箭头')).toBeInTheDocument()
+  })
+
+  it('changes the arrow style of the selected connector', () => {
+    seed([createConnector({ id: 'c', x: 0, y: 0, from: { point: { x: 0, y: 0 } }, to: { point: { x: 100, y: 0 } } })])
+    render(<PropertiesPanel />)
+    fireEvent.change(field('箭头'), { target: { value: 'both' } })
+    const node = useDocumentStore.getState().doc.nodes.c!
+    expect(node.type === 'connector' && node.arrow).toBe('both')
   })
 })

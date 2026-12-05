@@ -60,3 +60,22 @@ export function connectorEndpoints(
   if (!start || !end) return null
   return [start, end]
 }
+
+/** Arrow head length in world units, sized from the stroke width. */
+export function arrowLength(strokeWidth: number): number {
+  return Math.max(8, strokeWidth * 4)
+}
+
+/**
+ * A triangular head at `tip`, pointing away from `from`, as an SVG path.
+ * Shared by the canvas renderer and the exporter so both draw the same head.
+ */
+export function arrowHeadPath(tip: Vec2, from: Vec2, size: number): string {
+  const round = (v: number): string => String(Math.round(v * 1000) / 1000)
+  const angle = Math.atan2(tip.y - from.y, tip.x - from.x)
+  const bx = tip.x - Math.cos(angle) * size
+  const by = tip.y - Math.sin(angle) * size
+  const nx = Math.cos(angle + Math.PI / 2) * size * 0.45
+  const ny = Math.sin(angle + Math.PI / 2) * size * 0.45
+  return `M ${round(tip.x)} ${round(tip.y)} L ${round(bx + nx)} ${round(by + ny)} L ${round(bx - nx)} ${round(by - ny)} Z`
+}
