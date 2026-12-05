@@ -3,7 +3,7 @@ import type { Guide } from '@/editor/model/snap'
 import type { NodeId, NodeType, Rect, Vec2 } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
-export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'connector' | 'hand'
+export type ToolKind = 'select' | 'rect' | 'ellipse' | 'pen' | 'text' | 'connector'
 
 export interface UIState {
   viewport: Viewport
@@ -17,6 +17,10 @@ export interface UIState {
   draft: { kind: NodeType; rect: Rect; points?: [Vec2, Vec2] } | null
   /** Smart guide lines shown while a move drag snaps. */
   guides: Guide[]
+  /** True while Space is held: dragging the canvas pans it. */
+  spaceHeld: boolean
+  /** The pen's rubber-band guide: from the last anchor to the pointer. */
+  penPreview: { from: Vec2; to: Vec2 } | null
   setViewport: (v: Viewport) => void
   setTool: (t: ToolKind) => void
   setEditingText: (id: NodeId | null) => void
@@ -25,6 +29,8 @@ export interface UIState {
   setMarquee: (r: Rect | null) => void
   setDraft: (d: { kind: NodeType; rect: Rect; points?: [Vec2, Vec2] } | null) => void
   setGuides: (g: Guide[]) => void
+  setSpaceHeld: (held: boolean) => void
+  setPenPreview: (p: { from: Vec2; to: Vec2 } | null) => void
 }
 
 export const useUIStore = create<UIState>()((set) => ({
@@ -36,6 +42,8 @@ export const useUIStore = create<UIState>()((set) => ({
   marquee: null,
   draft: null,
   guides: [],
+  spaceHeld: false,
+  penPreview: null,
 
   setViewport(v) {
     set({ viewport: v })
@@ -67,5 +75,13 @@ export const useUIStore = create<UIState>()((set) => ({
 
   setGuides(g) {
     set({ guides: g })
+  },
+
+  setSpaceHeld(held) {
+    set({ spaceHeld: held })
+  },
+
+  setPenPreview(p) {
+    set({ penPreview: p })
   },
 }))

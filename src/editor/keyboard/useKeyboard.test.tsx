@@ -48,17 +48,26 @@ describe('useKeyboard', () => {
     expect(useDocumentStore.getState().doc.nodes.a).toBeUndefined()
   })
 
-  it('space holds the hand tool and release restores the previous tool', () => {
+  it('space marks the canvas as panning and release clears it, tool untouched', () => {
     render(<Harness />)
     fireEvent.keyDown(window, { key: 'r' })
     expect(useUIStore.getState().activeTool).toBe('rect')
     fireEvent.keyDown(window, { key: ' ' })
-    expect(useUIStore.getState().activeTool).toBe('hand')
-    // Repeated space keydowns do not lose the remembered tool.
-    fireEvent.keyDown(window, { key: ' ' })
-    expect(useUIStore.getState().activeTool).toBe('hand')
-    fireEvent.keyUp(window, { key: ' ' })
+    expect(useUIStore.getState().spaceHeld).toBe(true)
     expect(useUIStore.getState().activeTool).toBe('rect')
+    fireEvent.keyUp(window, { key: ' ' })
+    expect(useUIStore.getState().spaceHeld).toBe(false)
+    expect(useUIStore.getState().activeTool).toBe('rect')
+  })
+
+  it('Enter or F2 on a selected shape edits the text inside it', () => {
+    useSelectionStore.getState().select(['a'])
+    render(<Harness />)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(useUIStore.getState().editingTextId).toBe('a')
+    useUIStore.getState().setEditingText(null)
+    fireEvent.keyDown(window, { key: 'F2' })
+    expect(useUIStore.getState().editingTextId).toBe('a')
   })
 
   it('ignores shortcuts typed into an input', () => {

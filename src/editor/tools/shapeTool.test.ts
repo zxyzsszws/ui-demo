@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ROOT, emptyDoc, type LineNode, type RectNode } from '@/editor/model/types'
+import { ROOT, emptyDoc, type RectNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
@@ -117,34 +117,6 @@ describe('makeShapeTool', () => {
       width: 60,
       height: 60,
     })
-  })
-
-  it('creates a line whose box matches its endpoints', () => {
-    const tool = makeShapeTool('line')
-    tool.onPointerDown(at(10, 20))
-    tool.onPointerMove(at(110, 60))
-    tool.onPointerUp(at(110, 60))
-    const doc = useDocumentStore.getState().doc
-    const node = doc.nodes[doc.childrenByParent[ROOT]![0]!] as LineNode
-    expect(node.type).toBe('line')
-    expect(node.points).toEqual([0, 0, 100, 40])
-    expect({ x: node.x, y: node.y, width: node.width, height: node.height }).toEqual({
-      x: 10,
-      y: 20,
-      width: 100,
-      height: 40,
-    })
-  })
-
-  it('a line click creates a horizontal 100px line', () => {
-    const tool = makeShapeTool('line')
-    tool.onPointerDown(at(5, 5))
-    tool.onPointerUp(at(5, 5))
-    const doc = useDocumentStore.getState().doc
-    const node = doc.nodes[doc.childrenByParent[ROOT]![0]!] as LineNode
-    expect(node.points).toEqual([0, 0, 100, 0])
-    expect(node.width).toBe(100)
-    expect(node.height).toBe(0)
   })
 
   it('deactivating mid-drag drops the draft without creating anything', () => {

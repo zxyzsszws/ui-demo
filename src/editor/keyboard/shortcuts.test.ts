@@ -8,14 +8,16 @@ const plain = { targetIsEditable: false }
 const editable = { targetIsEditable: true }
 
 describe('resolveCommand', () => {
-  it('maps V R O L P T H to tools', () => {
+  it('maps V R O P T C to tools', () => {
     expect(resolveCommand(key('v'), plain)).toBe('tool.select')
     expect(resolveCommand(key('r'), plain)).toBe('tool.rect')
     expect(resolveCommand(key('o'), plain)).toBe('tool.ellipse')
-    expect(resolveCommand(key('l'), plain)).toBe('tool.line')
     expect(resolveCommand(key('p'), plain)).toBe('tool.pen')
     expect(resolveCommand(key('t'), plain)).toBe('tool.text')
-    expect(resolveCommand(key('h'), plain)).toBe('tool.hand')
+    expect(resolveCommand(key('c'), plain)).toBe('tool.connector')
+    // The line and hand tools are gone.
+    expect(resolveCommand(key('l'), plain)).toBeNull()
+    expect(resolveCommand(key('h'), plain)).toBeNull()
   })
 
   it('is case-insensitive for tool letters', () => {

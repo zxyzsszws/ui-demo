@@ -1,12 +1,12 @@
-import { createEllipse, createLine, createRect } from '@/editor/model/factory'
-import { lineFromDrag, rectFromDrag } from '@/editor/model/shapeDraft'
+import { createEllipse, createRect } from '@/editor/model/factory'
+import { rectFromDrag } from '@/editor/model/shapeDraft'
 import type { Rect, SceneNode, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { DRAG_THRESHOLD, type Tool } from './toolRegistry'
 
-export type ShapeKind = 'rect' | 'ellipse' | 'line'
+export type ShapeKind = 'rect' | 'ellipse'
 
 /** Size of the shape a plain click (no drag) creates. */
 const CLICK_SIZE = 100
@@ -17,20 +17,6 @@ function travel(from: Vec2, to: Vec2): number {
 
 /** The node a completed drag (or click) describes, in world coordinates. */
 function nodeFor(kind: ShapeKind, start: Vec2, end: Vec2, dragged: boolean, shift: boolean, alt: boolean): SceneNode {
-  if (kind === 'line') {
-    const [x1, y1, x2, y2] = dragged
-      ? lineFromDrag(start, end, { shift })
-      : [start.x, start.y, start.x + CLICK_SIZE, start.y]
-    const x = Math.min(x1, x2)
-    const y = Math.min(y1, y2)
-    return createLine({
-      x,
-      y,
-      width: Math.abs(x2 - x1),
-      height: Math.abs(y2 - y1),
-      points: [x1 - x, y1 - y, x2 - x, y2 - y],
-    })
-  }
   const rect: Rect = dragged
     ? rectFromDrag(start, end, { shift, alt })
     : { x: start.x, y: start.y, width: CLICK_SIZE, height: CLICK_SIZE }
@@ -40,7 +26,7 @@ function nodeFor(kind: ShapeKind, start: Vec2, end: Vec2, dragged: boolean, shif
 }
 
 /**
- * Drag-to-create for rect, ellipse and line.
+ * Drag-to-create for rect and ellipse.
  *
  * While dragging, only a draft preview lives in the ui store; the document
  * is untouched until release. A press that never travels past the drag
@@ -62,19 +48,6 @@ export function makeShapeTool(kind: ShapeKind): Tool {
   }
 
   const preview = (e: { world: Vec2; shift: boolean; alt: boolean }): void => {
-    if (kind === 'line') {
-      const [x1, y1, x2, y2] = lineFromDrag(start, e.world, { shift: e.shift })
-      useUIStore.getState().setDraft({
-        kind,
-        rect: {
-          x: Math.min(x1, x2),
-          y: Math.min(y1, y2),
-          width: Math.abs(x2 - x1),
-          height: Math.abs(y2 - y1),
-        },
-      })
-      return
-    }
     useUIStore.getState().setDraft({
       kind,
       rect: rectFromDrag(start, e.world, { shift: e.shift, alt: e.alt }),

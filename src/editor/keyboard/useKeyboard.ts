@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
+import { useUIStore } from '@/editor/store/uiStore'
+import { getTool } from '@/editor/tools/toolRegistry'
 import { resolveCommand, runCommand } from './shortcuts'
 
 /** Whether the event target is a text-entry element. */
@@ -14,25 +15,27 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
- * Global keyboard handling: keydown resolves to a command and runs it;
- * holding Space temporarily switches to the hand tool and releasing restores
- * the previous tool. Listeners are removed on unmount.
+ * Global keyboard handling. The active tool sees a key first (the pen needs
+ * Enter, Escape and Backspace while it draws); a key it does not consume then
+ * resolves to a command and runs it. Holding Space marks the canvas as
+ * panning: dragging with it held moves the viewport, whatever tool is active.
+ * Listeners are removed on unmount.
  */
 export function useKeyboard(): void {
   useEffect(() => {
-    let spaceHeld = false
-    let toolBeforeSpace: ToolKind | null = null
-
     const onKeyDown = (e: KeyboardEvent): void => {
       const editable = isEditable(e.target)
       if (e.key === ' ' && !editable) {
         e.preventDefault()
-        if (!spaceHeld) {
-          spaceHeld = true
-          toolBeforeSpace = useUIStore.getState().activeTool
-          useUIStore.getState().setTool('hand')
-        }
+        useUIStore.getState().setSpaceHeld(true)
         return
+      }
+      if (!editable) {
+        const tool = getTool(useUIStore.getState().activeTool)
+        if (tool?.onKeyDown?.(e)) {
+          e.preventDefault()
+          return
+        }
       }
       const cmd = resolveCommand(e, { targetIsEditable: editable })
       if (cmd) {
@@ -42,18 +45,19 @@ export function useKeyboard(): void {
     }
 
     const onKeyUp = (e: KeyboardEvent): void => {
-      if (e.key === ' ' && spaceHeld) {
-        spaceHeld = false
-        if (toolBeforeSpace) useUIStore.getState().setTool(toolBeforeSpace)
-        toolBeforeSpace = null
-      }
+      if (e.key === ' ') useUIStore.getState().setSpaceHeld(false)
     }
+
+    // A key released while the window is unfocused never reaches keyup.
+    const onBlur = (): void => useUIStore.getState().setSpaceHeld(false)
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
     }
   }, [])
 }

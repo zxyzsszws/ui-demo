@@ -1,6 +1,7 @@
 import { bboxOf, unionRects } from '@/editor/model/geometry'
 import { clampZoom, fitViewport, zoomAt } from '@/editor/model/viewport'
 import { ROOT } from '@/editor/model/types'
+import { isLabelable } from '@/editor/kinds'
 import {
   bringForward,
   bringToFront,
@@ -16,7 +17,7 @@ import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
 
 export type Command =
-  | 'tool.select' | 'tool.rect' | 'tool.ellipse' | 'tool.line' | 'tool.pen' | 'tool.text' | 'tool.connector' | 'tool.hand'
+  | 'tool.select' | 'tool.rect' | 'tool.ellipse' | 'tool.pen' | 'tool.text' | 'tool.connector'
   | 'edit.undo' | 'edit.redo' | 'edit.duplicate' | 'edit.delete' | 'edit.group' | 'edit.ungroup'
   | 'order.front' | 'order.back' | 'order.forward' | 'order.backward'
   | 'view.fit' | 'view.zoom100' | 'view.zoomIn' | 'view.zoomOut'
@@ -26,11 +27,9 @@ const TOOLS: Record<string, Command> = {
   v: 'tool.select',
   r: 'tool.rect',
   o: 'tool.ellipse',
-  l: 'tool.line',
   p: 'tool.pen',
   t: 'tool.text',
   c: 'tool.connector',
-  h: 'tool.hand',
 }
 
 /**
@@ -73,7 +72,7 @@ export function resolveCommand(e: KeyboardEvent, ctx: { targetIsEditable: boolea
   }
 
   if (e.key === 'Delete' || e.key === 'Backspace') return 'edit.delete'
-  if (e.key === 'Enter') return 'edit.enterPath'
+  if (e.key === 'Enter' || e.key === 'F2') return 'edit.enterPath'
   if (!e.shiftKey && TOOLS[k]) return TOOLS[k]!
   // Shift+letter still selects the tool (V with caps lock etc.).
   if (TOOLS[k] && !['z'].includes(k)) return TOOLS[k]!
@@ -154,9 +153,16 @@ export function runCommand(cmd: Command): void {
       return
     }
     case 'edit.enterPath': {
+      // Enter / F2 start editing whatever the selection holds in place: a
+      // path's anchors, or the text inside a shape.
       const id = selection.selectedIds[0]
       const node = id ? useDocumentStore.getState().doc.nodes[id] : undefined
-      if (node?.type === 'path') ui.setPathEditing(node.id)
+      if (node?.type === 'path') {
+        ui.setPathEditing(node.id)
+      } else if (node && isLabelable(node)) {
+        selection.select([node.id])
+        ui.setEditingText(node.id)
+      }
       return
     }
     case 'edit.escape':
