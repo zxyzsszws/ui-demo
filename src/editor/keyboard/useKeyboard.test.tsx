@@ -5,6 +5,7 @@ import { ROOT, emptyDoc } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
+import { registerTool, type Tool } from '@/editor/tools/toolRegistry'
 import { useKeyboard } from './useKeyboard'
 
 function Harness() {
@@ -98,5 +99,48 @@ describe('useKeyboard', () => {
     unmount()
     fireEvent.keyDown(window, { key: 'r' })
     expect(useUIStore.getState().activeTool).toBe('select')
+  })
+
+  it('gives the active tool the first look at a key', () => {
+    // The pen finishes on Enter/Escape and undoes a point on Backspace. Those
+    // are tool state, not commands, so the keyboard must offer the key to the
+    // tool before resolving it.
+    const seen: string[] = []
+    const spy: Tool = {
+      cursor: 'crosshair',
+      onPointerDown() {},
+      onPointerMove() {},
+      onPointerUp() {},
+      onKeyDown: (e) => {
+        seen.push(e.key)
+        return e.key === 'Backspace'
+      },
+    }
+    registerTool('pen', () => spy)
+    act(() => {
+      useUIStore.getState().setTool('pen')
+    })
+    render(<Harness />)
+    fireEvent.keyDown(window, { key: 'Backspace' })
+    expect(seen).toEqual(['Backspace'])
+    // The tool consumed it, so the document-level delete never ran.
+    expect(useDocumentStore.getState().doc.nodes.a).toBeDefined()
+  })
+
+  it('still runs the command when the tool declines the key', () => {
+    const spy: Tool = {
+      cursor: 'crosshair',
+      onPointerDown() {},
+      onPointerMove() {},
+      onPointerUp() {},
+      onKeyDown: () => false,
+    }
+    registerTool('pen', () => spy)
+    act(() => {
+      useUIStore.getState().setTool('pen')
+    })
+    render(<Harness />)
+    fireEvent.keyDown(window, { key: 'r' })
+    expect(useUIStore.getState().activeTool).toBe('rect')
   })
 })

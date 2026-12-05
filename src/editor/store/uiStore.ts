@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Guide } from '@/editor/model/snap'
-import type { NodeId, NodeType, Rect } from '@/editor/model/types'
+import type { NodeId, NodeType, Rect, Vec2 } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
 export type ToolKind =
@@ -23,6 +23,11 @@ export interface UIState {
   marquee: Rect | null
   /** Shape preview while a creation drag is in progress; never enters the document. */
   draft: { kind: NodeType; rect: Rect } | null
+  /**
+   * The rubber-band segment the pen draws from the last anchor to the cursor
+   * while a path is being drawn, in world coordinates.
+   */
+  penPreview: { from: Vec2; to: Vec2 } | null
   /** Smart guide lines shown while a move drag snaps. */
   guides: Guide[]
   setViewport: (v: Viewport) => void
@@ -32,6 +37,7 @@ export interface UIState {
   setAnchorSelection: (idx: number[]) => void
   setMarquee: (r: Rect | null) => void
   setDraft: (d: { kind: NodeType; rect: Rect } | null) => void
+  setPenPreview: (p: { from: Vec2; to: Vec2 } | null) => void
   setGuides: (g: Guide[]) => void
 }
 
@@ -43,6 +49,7 @@ export const useUIStore = create<UIState>()((set) => ({
   anchorSelection: [],
   marquee: null,
   draft: null,
+  penPreview: null,
   guides: [],
 
   setViewport(v) {
@@ -71,6 +78,10 @@ export const useUIStore = create<UIState>()((set) => ({
 
   setDraft(d) {
     set({ draft: d })
+  },
+
+  setPenPreview(p) {
+    set({ penPreview: p })
   },
 
   setGuides(g) {

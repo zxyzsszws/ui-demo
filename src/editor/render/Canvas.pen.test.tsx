@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '@/editor/model/types'
 import { makePenTool } from '@/editor/tools/penTool'
-import { registerTool } from '@/editor/tools/toolRegistry'
+import { registerTool, getTool } from '@/editor/tools/toolRegistry'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
@@ -114,5 +114,31 @@ describe('pen drawn through the canvas', () => {
     expect(transform).toBe('translate(100 100)')
     expect(d).toBe('M 0 0 L 50 20')
     expect(useUIStore.getState().activeTool).toBe('select')
+  })
+
+  it('draws a dashed preview from the last anchor to the cursor', () => {
+    const { container } = render(<Canvas />)
+    const svg = container.querySelector('svg')!
+    click(svg, 100, 100)
+    pointer(svg, 'pointermove', 180, 140)
+    const preview = document.querySelector('[data-pen-preview]')!
+    expect(preview).not.toBeNull()
+    const line = preview.querySelector('line')!
+    expect(line).toHaveAttribute('x1', '100')
+    expect(line).toHaveAttribute('y1', '100')
+    expect(line).toHaveAttribute('x2', '180')
+    expect(line).toHaveAttribute('y2', '140')
+    expect(line).toHaveAttribute('stroke-dasharray', '4 4')
+  })
+
+  it('removes the preview once the path is finished', () => {
+    const { container } = render(<Canvas />)
+    const svg = container.querySelector('svg')!
+    click(svg, 100, 100)
+    pointer(svg, 'pointermove', 180, 140)
+    act(() => {
+      getTool('pen')!.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
+    })
+    expect(document.querySelector('[data-pen-preview]')).toBeNull()
   })
 })

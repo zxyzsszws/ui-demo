@@ -30,7 +30,7 @@ const drawn = (node: PathNode): number[][] =>
 beforeEach(() => {
   useDocumentStore.getState().loadDoc(emptyDoc())
   useSelectionStore.setState({ selectedIds: [], hoveredId: null, enteredGroupId: null })
-  useUIStore.setState({ activeTool: 'pen', draft: null, marquee: null, pathEditingId: null })
+  useUIStore.setState({ activeTool: 'pen', draft: null, marquee: null, pathEditingId: null, penPreview: null })
 })
 
 describe('makePenTool', () => {
@@ -89,7 +89,7 @@ describe('makePenTool', () => {
     expect((doc.nodes[doc.childrenByParent[ROOT]![0]!] as PathNode).closed).toBe(true)
   })
 
-  it('Enter finishes the path and switches back to select', () => {
+  it('Enter finishes the path and selects it', () => {
     const tool = makePenTool()
     tool.onPointerDown(at(0, 0))
     tool.onPointerUp(at(0, 0))
@@ -97,7 +97,6 @@ describe('makePenTool', () => {
     tool.onPointerUp(at(50, 0))
     const consumed = tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
     expect(consumed).toBe(true)
-    expect(useUIStore.getState().activeTool).toBe('select')
     expect(useSelectionStore.getState().selectedIds).toEqual([pathNode().id])
   })
 
@@ -110,7 +109,7 @@ describe('makePenTool', () => {
     tool.onPointerUp(at(50, 0))
     tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(pathNode().closed).toBe(false)
-    expect(useUIStore.getState().activeTool).toBe('select')
+    expect(useUIStore.getState().penPreview).toBeNull()
   })
 
   it('Backspace removes the last point', () => {
@@ -187,5 +186,55 @@ describe('makePenTool', () => {
     tool.onDeactivate?.()
     expect(useDocumentStore.getState().historyDepth()).toBe(1)
     expect(pathNode().points).toHaveLength(2)
+  })
+
+  it('previews the next segment from the last anchor to the cursor', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(10, 10))
+    tool.onPointerUp(at(10, 10))
+    tool.onPointerMove(at(80, 40))
+    expect(useUIStore.getState().penPreview).toEqual({
+      from: { x: 10, y: 10 },
+      to: { x: 80, y: 40 },
+    })
+  })
+
+  it('clears the preview when the path finishes', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(10, 10))
+    tool.onPointerUp(at(10, 10))
+    tool.onPointerMove(at(80, 40))
+    tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(useUIStore.getState().penPreview).toBeNull()
+  })
+
+  it('shows no preview before the first anchor is placed', () => {
+    const tool = makePenTool()
+    tool.onPointerMove(at(80, 40))
+    expect(useUIStore.getState().penPreview).toBeNull()
+  })
+
+  it('does not preview while dragging a handle', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(10, 10))
+    tool.onPointerMove(at(60, 10))
+    expect(useUIStore.getState().penPreview).toBeNull()
+  })
+
+  it('stays on the pen after finishing, so another path can be drawn at once', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(0, 0))
+    tool.onPointerUp(at(0, 0))
+    tool.onPointerDown(at(50, 0))
+    tool.onPointerUp(at(50, 0))
+    tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(useUIStore.getState().activeTool).toBe('pen')
+    // A fresh click starts a second path.
+    tool.onPointerDown(at(100, 100))
+    tool.onPointerUp(at(100, 100))
+    tool.onPointerDown(at(150, 100))
+    tool.onPointerUp(at(150, 100))
+    tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(useDocumentStore.getState().doc.childrenByParent[ROOT]).toHaveLength(2)
   })
 })

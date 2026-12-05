@@ -64,6 +64,7 @@ export function makePenTool(): Tool {
   }
 
   const finish = (): void => {
+    useUIStore.getState().setPenPreview(null)
     if (open) {
       useDocumentStore.getState().end()
       open = false
@@ -80,7 +81,8 @@ export function makePenTool(): Tool {
     }
     pathId = null
     pressed = false
-    useUIStore.getState().setTool('select')
+    // The pen stays active: the next click starts a new path. Leaving it would
+    // force a tool switch between every path, which is the opposite of drawing.
   }
 
   return {
@@ -117,6 +119,14 @@ export function makePenTool(): Tool {
     },
 
     onPointerMove(e) {
+      // Rubber-band segment from the last anchor to the cursor, so the user
+      // sees where the next point will connect before committing to it.
+      if (!pressed && pathId) {
+        const last = points().at(-1)
+        useUIStore
+          .getState()
+          .setPenPreview(last ? { from: { x: last.x, y: last.y }, to: e.world } : null)
+      }
       if (!pressed || e.pointerId !== pointerId || !pathId) return
       if (!dragged && travel(startScreen, e.screen) < DRAG_THRESHOLD) return
       dragged = true
@@ -159,6 +169,7 @@ export function makePenTool(): Tool {
 
     onDeactivate() {
       if (pathId) finish()
+      else useUIStore.getState().setPenPreview(null)
     },
   }
 }

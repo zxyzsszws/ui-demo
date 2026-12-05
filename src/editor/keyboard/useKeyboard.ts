@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { getTool } from '@/editor/tools/toolRegistry'
 import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
 import { resolveCommand, runCommand } from './shortcuts'
 
@@ -14,9 +15,11 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
- * Global keyboard handling: keydown resolves to a command and runs it;
- * holding Space temporarily switches to the hand tool and releasing restores
- * the previous tool. Listeners are removed on unmount.
+ * Global keyboard handling: the active tool sees the key first (the pen
+ * finishes on Enter and undoes a point on Backspace); if it declines, the
+ * keydown resolves to a command and runs it. Holding Space temporarily
+ * switches to the hand tool and releasing restores the previous tool.
+ * Listeners are removed on unmount.
  */
 export function useKeyboard(): void {
   useEffect(() => {
@@ -32,6 +35,11 @@ export function useKeyboard(): void {
           toolBeforeSpace = useUIStore.getState().activeTool
           useUIStore.getState().setTool('hand')
         }
+        return
+      }
+      // The tool owns keys that are about its own in-progress state.
+      if (!editable && getTool(useUIStore.getState().activeTool)?.onKeyDown?.(e)) {
+        e.preventDefault()
         return
       }
       const cmd = resolveCommand(e, { targetIsEditable: editable })
