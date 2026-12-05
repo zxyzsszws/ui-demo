@@ -17,9 +17,12 @@ const MIN_SIZE = 1
  * Which handles the selection offers. Side handles do non-uniform scaling,
  * which shears rotated nodes and cannot be expressed for groups or mixed
  * selections, so those keep only the four corners (uniform) plus rotation.
+ * A connector's geometry is derived from the nodes it joins, so it offers
+ * no handles at all: only its two ends can be dragged.
  */
 export function availableHandles(selection: SceneNode[]): HandleId[] {
   if (selection.length === 0) return []
+  if (selection.some((n) => n.type === 'connector')) return []
   const uniformOnly =
     selection.length > 1 ||
     selection.some((n) => n.rotation !== 0 || n.type === 'group')
@@ -135,7 +138,8 @@ export function applyResize(
 
   const out = new Map<NodeId, Patch>()
   for (const node of nodes) {
-    if (node.type === 'group') continue // bounds are derived from children
+    // Group bounds derive from children; connector ends derive from their nodes.
+    if (node.type === 'group' || node.type === 'connector') continue
     const patch: Patch = {
       x: left + (node.x - box.x) * sx,
       y: top + (node.y - box.y) * sy,
@@ -168,7 +172,7 @@ export function applyRotate(
   opts: { shift: boolean },
 ): Map<NodeId, Patch> {
   const out = new Map<NodeId, Patch>()
-  const leaves = nodes.filter((n) => n.type !== 'group')
+  const leaves = nodes.filter((n) => n.type !== 'group' && n.type !== 'connector')
   const single = nodes.length === 1 && leaves.length === 1
 
   for (const node of leaves) {
@@ -202,7 +206,8 @@ export function applyMove(
   const dy = delta.y + (opts.snap?.y ?? 0)
   const out = new Map<NodeId, Patch>()
   for (const node of nodes) {
-    if (node.type === 'group') continue
+    // Group bounds derive from children; connector ends derive from their nodes.
+    if (node.type === 'group' || node.type === 'connector') continue
     out.set(node.id, { x: node.x + dx, y: node.y + dy })
   }
   return out

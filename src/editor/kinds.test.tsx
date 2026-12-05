@@ -14,13 +14,22 @@ import { ROOT, emptyDoc } from './model/types'
 
 describe('node kind registry', () => {
   it('lists every node type exactly once', () => {
-    expect([...NODE_TYPES].sort()).toEqual(['ellipse', 'group', 'line', 'path', 'rect', 'text'])
+    expect([...NODE_TYPES].sort()).toEqual([
+      'connector',
+      'ellipse',
+      'group',
+      'line',
+      'path',
+      'rect',
+      'text',
+    ])
     expect(new Set(NODE_TYPES).size).toBe(NODE_TYPES.length)
   })
 
   it('recognises registered types and rejects anything else', () => {
     expect(isNodeType('rect')).toBe(true)
-    expect(isNodeType('connector')).toBe(false)
+    expect(isNodeType('connector')).toBe(true)
+    expect(isNodeType('triangle')).toBe(false)
     expect(isNodeType(42)).toBe(false)
     expect(isNodeType(null)).toBe(false)
   })

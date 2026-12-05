@@ -1,5 +1,6 @@
 import { KINDS } from '@/editor/kinds'
 import type {
+  ConnectorNode,
   EllipseNode,
   GroupNode,
   LineNode,
@@ -38,4 +39,10 @@ export function createText(partial: Partial<TextNode> & { x: number; y: number }
 
 export function createGroup(partial: Partial<GroupNode> & { x: number; y: number }): GroupNode {
   return KINDS.group.create(partial)
+}
+
+export function createConnector(
+  partial: Partial<ConnectorNode> & { x: number; y: number },
+): ConnectorNode {
+  return KINDS.connector.create(partial)
 }

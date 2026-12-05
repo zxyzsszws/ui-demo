@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { SceneNode, TextAlign } from '@/editor/model/types'
+import type { ConnectorArrow, SceneNode, TextAlign } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { ColorField } from './ColorField'
@@ -30,6 +30,12 @@ const ALIGNMENTS: { value: TextAlign; label: string }[] = [
   { value: 'left', label: '左对齐' },
   { value: 'center', label: '居中对齐' },
   { value: 'right', label: '右对齐' },
+]
+
+const ARROWS: { value: ConnectorArrow; label: string }[] = [
+  { value: 'none', label: '无' },
+  { value: 'end', label: '终点' },
+  { value: 'both', label: '两端' },
 ]
 
 /** Debounce window that coalesces rapid property edits into one history step. */
@@ -99,6 +105,7 @@ export function PropertiesPanel() {
 
   const allRects = nodes.every((n) => n.type === 'rect')
   const allTexts = nodes.every((n) => n.type === 'text')
+  const allConnectors = nodes.every((n) => n.type === 'connector')
   const fill = common(nodes, (n) => n.fill?.color ?? null)
   const strokeColor = common(nodes, (n) => n.stroke?.color ?? null)
   const strokeWidth = common(nodes, (n) => n.stroke?.width ?? 0)
@@ -107,33 +114,62 @@ export function PropertiesPanel() {
 
   return (
     <div className="properties-panel">
-      <Section title="位置与尺寸">
-        <div className="field-grid">
-          <NumberInput label="X" value={common(nodes, (n) => n.x)} onCommit={setField('x')} />
-          <NumberInput label="Y" value={common(nodes, (n) => n.y)} onCommit={setField('y')} />
-          <NumberInput label="宽" value={common(nodes, (n) => n.width)} min={1} onCommit={setField('width', 1)} />
-          <NumberInput label="高" value={common(nodes, (n) => n.height)} min={1} onCommit={setField('height', 1)} />
-          <NumberInput label="旋转" value={common(nodes, (n) => n.rotation)} onCommit={setField('rotation')} />
-          {allRects && (
-            <NumberInput
-              label="圆角"
-              value={common(nodes, (n) => (n.type === 'rect' ? n.cornerRadius : 0))}
-              min={0}
-              onCommit={(v) => edit((n) => (n.type === 'rect' ? { cornerRadius: v } : null))}
-            />
-          )}
-        </div>
-      </Section>
+      {!allConnectors && (
+        <Section title="位置与尺寸">
+          <div className="field-grid">
+            <NumberInput label="X" value={common(nodes, (n) => n.x)} onCommit={setField('x')} />
+            <NumberInput label="Y" value={common(nodes, (n) => n.y)} onCommit={setField('y')} />
+            <NumberInput label="宽" value={common(nodes, (n) => n.width)} min={1} onCommit={setField('width', 1)} />
+            <NumberInput label="高" value={common(nodes, (n) => n.height)} min={1} onCommit={setField('height', 1)} />
+            <NumberInput label="旋转" value={common(nodes, (n) => n.rotation)} onCommit={setField('rotation')} />
+            {allRects && (
+              <NumberInput
+                label="圆角"
+                value={common(nodes, (n) => (n.type === 'rect' ? n.cornerRadius : 0))}
+                min={0}
+                onCommit={(v) => edit((n) => (n.type === 'rect' ? { cornerRadius: v } : null))}
+              />
+            )}
+          </div>
+        </Section>
+      )}
 
-      <Section title="填充">
-        <ColorField
-          label="填充颜色"
-          value={fill}
-          onChange={(hex) =>
-            edit((n) => ({ fill: { type: 'solid', color: hex, opacity: n.fill?.opacity ?? 1 } }))
-          }
-        />
-      </Section>
+      {allConnectors && (
+        <Section title="连线">
+          <label className="select-field">
+            <span className="number-field-label">箭头</span>
+            <select
+              aria-label="箭头"
+              value={common(nodes, (n) => (n.type === 'connector' ? n.arrow : '')) ?? ''}
+              onChange={(e) => {
+                const arrow = e.target.value as ConnectorArrow
+                edit((n) => (n.type === 'connector' ? { arrow } : null))
+              }}
+            >
+              <option value="" disabled>
+                混合
+              </option>
+              {ARROWS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Section>
+      )}
+
+      {!allConnectors && (
+        <Section title="填充">
+          <ColorField
+            label="填充颜色"
+            value={fill}
+            onChange={(hex) =>
+              edit((n) => ({ fill: { type: 'solid', color: hex, opacity: n.fill?.opacity ?? 1 } }))
+            }
+          />
+        </Section>
+      )}
 
       <Section title="描边">
         <ColorField

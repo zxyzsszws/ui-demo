@@ -1,7 +1,11 @@
 import type { ReactElement } from 'react'
 import { pathToSvgD } from './model/bezier'
+import { SIDES, connectorPoints, freeEnd } from './model/connector'
 import { newId } from './model/ids'
 import type {
+  AnchorSide,
+  ConnectorEnd,
+  ConnectorNode,
   Doc,
   EllipseNode,
   GroupNode,
@@ -11,6 +15,7 @@ import type {
   RectNode,
   SceneNode,
   TextNode,
+  Vec2,
 } from './model/types'
 
 /**
@@ -48,6 +53,8 @@ export interface NodeKind<K extends NodeType> {
   scale?(node: NodeOf<K>, patch: NodePatch, factor: number): void
   /** True when the node owns children and its bounds derive from them. */
   container?: boolean
+  /** Extra checks on an imported node of this kind; false rejects the file. */
+  validate?(raw: Record<string, unknown>): boolean
 }
 
 /** Style attributes, geometry-first ordering is enforced by each kind. */
@@ -290,8 +297,138 @@ const group: NodeKind<'group'> = {
   },
 }
 
+/** Unit vector from `a` to `b`, or null when the two points coincide. */
+function unit(a: Vec2, b: Vec2): Vec2 | null {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const length = Math.hypot(dx, dy)
+  return length > 0 ? { x: dx / length, y: dy / length } : null
+}
+
+/** Arrowhead length in world units: grows with the stroke so it stays visible. */
+function arrowSize(strokeWidth: number): number {
+  return Math.max(10, strokeWidth * 4)
+}
+
+/** The three corners of an arrowhead with its tip at `tip`, pointing along `dir`. */
+function arrowPoints(tip: Vec2, dir: Vec2, size: number): string {
+  const base = { x: tip.x - dir.x * size, y: tip.y - dir.y * size }
+  const half = size / 2
+  const left = { x: base.x - dir.y * half, y: base.y + dir.x * half }
+  const right = { x: base.x + dir.y * half, y: base.y - dir.x * half }
+  return [tip, left, right].map((p) => `${n(p.x)},${n(p.y)}`).join(' ')
+}
+
+/** The endpoints in the node's local space (origin at the box corner). */
+function localPoints(node: ConnectorNode): [Vec2, Vec2] {
+  const [from, to] = connectorPoints(node)
+  return [
+    { x: from.x - node.x, y: from.y - node.y },
+    { x: to.x - node.x, y: to.y - node.y },
+  ]
+}
+
+function isEnd(v: unknown): v is ConnectorEnd {
+  if (typeof v !== 'object' || v === null) return false
+  const o = v as Record<string, unknown>
+  return (
+    (o.nodeId === null || typeof o.nodeId === 'string') &&
+    (o.side === null || SIDES.includes(o.side as AnchorSide)) &&
+    typeof o.x === 'number' &&
+    Number.isFinite(o.x) &&
+    typeof o.y === 'number' &&
+    Number.isFinite(o.y)
+  )
+}
+
+const connector: NodeKind<'connector'> = {
+  type: 'connector',
+  create(partial) {
+    return {
+      ...base(partial),
+      id: partial.id ?? newId(),
+      name: partial.name ?? '连线',
+      type: 'connector',
+      fill: null,
+      stroke: partial.stroke ?? {
+        color: '#E6E6E6',
+        width: 2,
+        opacity: 1,
+        dash: null,
+        cap: 'butt',
+        join: 'miter',
+      },
+      from: partial.from ?? freeEnd({ x: partial.x, y: partial.y }),
+      to: partial.to ?? freeEnd({ x: partial.x + 100, y: partial.y }),
+      arrow: partial.arrow ?? 'none',
+      ...partial,
+    } as ConnectorNode
+  },
+  render(node) {
+    const [from, to] = localPoints(node)
+    const dir = unit(from, to)
+    const width = node.stroke?.width ?? 2
+    const color = node.stroke?.color ?? '#E6E6E6'
+    const size = arrowSize(width)
+    return (
+      <>
+        {/* A transparent fat line keeps a thin connector easy to hit. */}
+        <line
+          x1={n(from.x)}
+          y1={n(from.y)}
+          x2={n(to.x)}
+          y2={n(to.y)}
+          stroke="transparent"
+          strokeWidth={n(Math.max(10, width + 8))}
+          pointerEvents="stroke"
+        />
+        <line x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
+        {dir && node.arrow !== 'none' && (
+          <polygon points={arrowPoints(to, dir, size)} fill={color} stroke="none" />
+        )}
+        {dir && node.arrow === 'both' && (
+          <polygon points={arrowPoints(from, { x: -dir.x, y: -dir.y }, size)} fill={color} stroke="none" />
+        )}
+      </>
+    )
+  },
+  toSvg(_doc, node) {
+    const [from, to] = connectorPoints(node)
+    const dir = unit(from, to)
+    const color = node.stroke?.color ?? '#E6E6E6'
+    const size = arrowSize(node.stroke?.width ?? 2)
+    const parts = [
+      `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(to.x)}" y2="${n(to.y)}"${rotateAttr(node)} ${styleAttrs(node)}/>`,
+    ]
+    if (dir && node.arrow !== 'none') {
+      parts.push(`<polygon points="${arrowPoints(to, dir, size)}" fill="${color}"/>`)
+    }
+    if (dir && node.arrow === 'both') {
+      parts.push(
+        `<polygon points="${arrowPoints(from, { x: -dir.x, y: -dir.y }, size)}" fill="${color}"/>`,
+      )
+    }
+    return parts.join('')
+  },
+  validate(raw) {
+    return (
+      isEnd(raw.from) &&
+      isEnd(raw.to) &&
+      (raw.arrow === 'none' || raw.arrow === 'end' || raw.arrow === 'both')
+    )
+  },
+}
+
 /** Every kind, keyed by its node type. */
-export const KINDS: { [K in NodeType]: NodeKind<K> } = { rect, ellipse, line, path, text, group }
+export const KINDS: { [K in NodeType]: NodeKind<K> } = {
+  rect,
+  ellipse,
+  line,
+  path,
+  text,
+  group,
+  connector,
+}
 
 /** The known node types, derived from the registry. */
 export const NODE_TYPES: readonly NodeType[] = Object.keys(KINDS) as NodeType[]
@@ -336,4 +473,9 @@ export function nodeToSvg(doc: Doc, node: SceneNode): string {
 /** Scale the kind-specific extras that follow the node size. */
 export function scaleNodeExtras(node: SceneNode, patch: NodePatch, factor: number): void {
   kindOf(node).scale?.(node, patch, factor)
+}
+
+/** The extra checks a kind declares for an imported node; true when it passes. */
+export function validateNodeData(type: NodeType, raw: Record<string, unknown>): boolean {
+  return KINDS[type].validate?.(raw) ?? true
 }

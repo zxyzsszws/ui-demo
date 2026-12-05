@@ -16,7 +16,7 @@ import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
 
 export type Command =
-  | 'tool.select' | 'tool.rect' | 'tool.ellipse' | 'tool.line' | 'tool.pen' | 'tool.text' | 'tool.hand'
+  | 'tool.select' | 'tool.rect' | 'tool.ellipse' | 'tool.line' | 'tool.pen' | 'tool.text' | 'tool.connector' | 'tool.hand'
   | 'edit.undo' | 'edit.redo' | 'edit.duplicate' | 'edit.delete' | 'edit.group' | 'edit.ungroup'
   | 'order.front' | 'order.back' | 'order.forward' | 'order.backward'
   | 'view.fit' | 'view.zoom100' | 'view.zoomIn' | 'view.zoomOut'
@@ -29,6 +29,7 @@ const TOOLS: Record<string, Command> = {
   l: 'tool.line',
   p: 'tool.pen',
   t: 'tool.text',
+  c: 'tool.connector',
   h: 'tool.hand',
 }
 

@@ -4,6 +4,7 @@ import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
+import { makeConnectorTool } from '@/editor/tools/connectorTool'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makePenTool } from '@/editor/tools/penTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
@@ -11,6 +12,7 @@ import { makeTextTool } from '@/editor/tools/textTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
+import { ConnectorOverlay } from './ConnectorOverlay'
 import { Guides } from './Guides'
 import { PathEditOverlay } from './PathEditOverlay'
 import { SelectionOverlay } from './SelectionOverlay'
@@ -24,6 +26,13 @@ const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 function handleIdFrom(target: EventTarget | null): HandleId | null {
   const el = target instanceof Element ? target.closest('[data-handle]') : null
   return (el?.getAttribute('data-handle') as HandleId | null) ?? null
+}
+
+/** The connector end handle under the pointer, if any. */
+function endIdFrom(target: EventTarget | null): 'from' | 'to' | null {
+  const el = target instanceof Element ? target.closest('[data-connector-end]') : null
+  const id = el?.getAttribute('data-connector-end')
+  return id === 'from' || id === 'to' ? id : null
 }
 
 /** The node under the pointer, from the closest element that carries a node id. */
@@ -69,6 +78,10 @@ function DraftPreview() {
       />
     )
   }
+  if (draft.kind === 'connector' && draft.points) {
+    const [from, to] = draft.points
+    return <line {...common} fill="none" x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
+  }
   return <rect {...common} x={n(rect.x)} y={n(rect.y)} width={n(rect.width)} height={n(rect.height)} />
 }
 
@@ -80,6 +93,7 @@ registerTool({
   line: () => makeShapeTool('line'),
   text: () => makeTextTool(),
   pen: () => makePenTool(),
+  connector: () => makeConnectorTool(),
 })
 
 /**
@@ -135,6 +149,7 @@ export function Canvas() {
       pointerId: e.pointerId,
       hitId: hitIdFrom(e.target),
       handleId: handleIdFrom(e.target),
+      endId: endIdFrom(e.target),
     }
   }
 
@@ -195,6 +210,7 @@ export function Canvas() {
             <DraftPreview />
             <Guides />
             <PathEditOverlay />
+            <ConnectorOverlay />
             <TransformHandles />
           </g>
         </g>
