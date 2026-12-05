@@ -4,3 +4,9 @@ dist
 playwright-report
 test-results
 tsconfig.tsbuildinfo
+
+# AOCI agent host integration (machine-bound; do not commit)
+.mcp.json
+.mcp.json.backup.*
+opencode.json
+opencode.json.backup.*
