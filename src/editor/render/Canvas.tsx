@@ -119,12 +119,14 @@ registerTool({
 })
 
 /**
- * The drawing surface. A full-size <svg> holding one transformed group with
- * the shapes layer (document nodes) and an overlay layer (selection and
- * marquee decoration) that never intercepts pointer events.
+ * The drawing surface. A full-size <svg> holding a viewport-tracking grid, one
+ * transformed group with the shapes layer (document nodes) and an overlay
+ * layer (selection and marquee decoration) that never intercepts pointer
+ * events.
  *
- * Pointer events are translated to world coordinates and handed to the tool
- * matching the active tool kind.
+ * Pointer, wheel and double-click events are translated to world coordinates
+ * and handed to the tool matching the active tool kind; the wheel zooms and a
+ * middle-button drag pans, both independently of the active tool.
  */
 export function Canvas() {
   const doc = useDocumentStore((s) => s.doc)

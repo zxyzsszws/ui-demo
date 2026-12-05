@@ -208,5 +208,15 @@
 ## 十一、已知边界（未做，非缺陷）
 
 - 中键拖拽时鼠标指针不变成抓手（需 pointer capture 状态进 React state；视觉小、非必需）。
-- label 超出图形高度不裁剪（交接时定的"可改"项，目前溢出可见）。
 - 连线只能拖端点改绑，不能整条拖动（设计如此）。
+
+## 十二、提交记录（本轮实际提交）
+
+1. `85d2a5c feat(model): draw a centred label inside a shape`
+2. `87688d6 feat(ui): edit shape labels in place`
+3. `9de7588 feat(canvas): an unbounded canvas with wheel zoom and panning`
+4. `94351d0 fix(pen): reach the pen from the keyboard and keep drawing`
+5. `6d027c4 docs: record the round-2 completion`
+6. `59afd1f chore(aoci): index the connector, label, canvas and pen work`
+
+label 超出图形高度的行现在会被裁掉（`visibleLabelLines`：只画中心落在框内的行），画布与导出行为一致。

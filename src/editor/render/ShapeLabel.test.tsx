@@ -57,6 +57,37 @@ describe('shape label on canvas', () => {
     expect(container.querySelectorAll('[data-label] tspan')).toHaveLength(2)
   })
 
+  it('drops the lines that would spill outside a short shape', () => {
+    // 5 lines at 16 × 1.2 = 19.2 each need 96px; a 50px shape only fits the
+    // middle three, so the outer ones are not drawn.
+    const node = createRect({ id: 'r', x: 0, y: 0, width: 200, height: 50, label: { ...label, text: '1\n2\n3\n4\n5' } })
+    const { container } = render(
+      <svg>
+        <ShapeWithLabel node={node} />
+      </svg>,
+    )
+    expect(container.querySelectorAll('[data-label] tspan')).toHaveLength(3)
+  })
+
+  it('draws no label when no line fits at all', () => {
+    // Two lines centre at ±half a line height around the box centre; in a box
+    // shorter than that, both fall outside and nothing is drawn.
+    const node = createRect({
+      id: 'r',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 5,
+      label: { ...label, text: 'A\nB' },
+    })
+    const { container } = render(
+      <svg>
+        <ShapeWithLabel node={node} />
+      </svg>,
+    )
+    expect(container.querySelector('[data-label]')).toBeNull()
+  })
+
   it('uses a dark colour on a light fill and no label at all when the text is empty', () => {
     const light = createRect({
       id: 'r',

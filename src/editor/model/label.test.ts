@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createEllipse, createRect, createText } from './factory'
-import { labelBox, labelLines, labelColorFor } from './label'
+import { labelBox, labelLines, labelColorFor, visibleLabelLines } from './label'
 import type { TextLabel } from './types'
 
 const label: TextLabel = { text: '标题', fontSize: 16, color: 'auto' }
@@ -55,6 +55,30 @@ describe('labelBox', () => {
     const node = createEllipse({ x: 10, y: 20, width: 100, height: 50 })
     const box = labelBox(node, { ...label, text: '' })
     expect(box).toEqual({ x: 60, y: 45, width: 0, height: 0 })
+  })
+})
+
+describe('visibleLabelLines', () => {
+  it('keeps every line when the text fits inside the shape', () => {
+    const node = createRect({ x: 0, y: 0, width: 200, height: 100 })
+    const out = visibleLabelLines(node, { ...label, text: 'A\nB' })
+    expect(out.lines).toEqual(['A', 'B'])
+  })
+
+  it('drops the lines that would spill past the box, keeping the block centred', () => {
+    // 5 lines at 16 × 1.2 = 19.2 each need 96px; a 50px box only fits the
+    // two middle lines, so the outermost are the ones dropped.
+    const node = createRect({ x: 0, y: 0, width: 200, height: 50 })
+    const out = visibleLabelLines(node, { ...label, text: '1\n2\n3\n4\n5' })
+    expect(out.lines).toEqual(['2', '3', '4'])
+    // The kept lines keep their original y positions, so text does not shift.
+    const ys = out.lines.map((_, i) => out.firstLineY + (i + 1) * out.lineHeight)
+    expect(ys[0]).toBeCloseTo(out.firstLineY + out.lineHeight, 6)
+  })
+
+  it('drops everything when no line fits at all', () => {
+    const node = createRect({ x: 0, y: 0, width: 200, height: 10 })
+    expect(visibleLabelLines(node, { ...label, text: 'A\nB' }).lines).toEqual([])
   })
 })
 

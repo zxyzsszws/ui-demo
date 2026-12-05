@@ -154,3 +154,26 @@ export function labelBox(
   const { x, y, width, height } = labelLayout(node, label, measurer)
   return { x, y, width, height }
 }
+
+/**
+ * The lines that fit inside the shape. A label never resizes its shape, so
+ * text that would spill past the box is dropped line by line: a line whose
+ * centre falls outside the box is not drawn. The block stays centred, so the
+ * dropped lines are the outermost ones and the visible text stays in place.
+ */
+export function visibleLabelLines(
+  node: Pick<SceneNode, 'x' | 'y' | 'width' | 'height'>,
+  label: TextLabel,
+  measurer: TextMeasurer = defaultMeasurer,
+): { lines: string[]; firstLineY: number; lineHeight: number; x: number } {
+  const layout = labelLayout(node, label, measurer)
+  const firstLineY = layout.y - layout.height / 2 + layout.lineHeight / 2
+  const top = node.y
+  const bottom = node.y + node.height
+  const kept: string[] = []
+  layout.lines.forEach((line, i) => {
+    const y = firstLineY + i * layout.lineHeight
+    if (y >= top && y <= bottom) kept.push(line)
+  })
+  return { lines: kept, firstLineY, lineHeight: layout.lineHeight, x: layout.x }
+}

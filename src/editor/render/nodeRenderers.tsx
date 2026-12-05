@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { pathToSvgD } from '@/editor/model/bezier'
 import { arrowHeadPath, arrowLength, connectorEndpoints } from '@/editor/model/connector'
-import { labelColorFor, labelLayout } from '@/editor/model/label'
+import { labelColorFor, visibleLabelLines } from '@/editor/model/label'
 import { isLabelable, type LeafType } from '@/editor/model/nodeKinds'
 import type {
   ConnectorNode,
@@ -79,14 +79,14 @@ function NodeLabel({ node }: { node: Exclude<Leaf, ConnectorNode> }) {
   if (!node.label || node.label.text === '') return null
   // Local space: the box starts at 0,0, so pass a box of the node's size.
   const local = { x: 0, y: 0, width: node.width, height: node.height }
-  const layout = labelLayout(local, node.label)
-  const firstLineY = layout.y - layout.height / 2 + layout.lineHeight / 2
+  const { lines, firstLineY, lineHeight, x } = visibleLabelLines(local, node.label)
+  if (lines.length === 0) return null
   const color = labelColorFor(node.fill, node.label.color)
   return (
     <text
       data-label={true}
       pointerEvents="none"
-      x={n(layout.x)}
+      x={n(x)}
       y={n(firstLineY)}
       fill={color}
       stroke="none"
@@ -97,8 +97,8 @@ function NodeLabel({ node }: { node: Exclude<Leaf, ConnectorNode> }) {
       dominantBaseline="central"
       style={{ userSelect: 'none' }}
     >
-      {layout.lines.map((line, i) => (
-        <tspan key={i} x={n(layout.x)} y={n(firstLineY + i * layout.lineHeight)}>
+      {lines.map((line, i) => (
+        <tspan key={i} x={n(x)} y={n(firstLineY + i * lineHeight)}>
           {line}
         </tspan>
       ))}

@@ -1,7 +1,7 @@
 import { pathToSvgD } from './bezier'
 import { connectorEndpoints } from './connector'
 import { createConnector, createEllipse, createLine, createPath, createRect, createText } from './factory'
-import { labelColorFor, labelLayout } from './label'
+import { labelColorFor, visibleLabelLines } from './label'
 import type {
   ConnectorNode,
   Doc,
@@ -198,21 +198,20 @@ export function nodeLabelSvg(node: Exclude<SceneNode, { type: 'group' }>): strin
   if (!isLabelable(node)) return ''
   const label = node.label
   if (!label || label.text === '') return ''
-  const layout = labelLayout(node, label)
-  const firstLineY = layout.y - layout.height / 2 + layout.lineHeight / 2
+  // Lines that would spill past the shape are dropped, exactly as on canvas.
+  const { lines, firstLineY, lineHeight, x } = visibleLabelLines(node, label)
+  if (lines.length === 0) return ''
   const color = labelColorFor(node.fill, label.color)
   // The shape carries `rotate(θ cx cy)`; the label is a sibling, so it needs
   // the same transform to stay glued to the shape it belongs to.
   const rotate = node.rotation
     ? ` transform="rotate(${n(node.rotation)} ${n(node.x + node.width / 2)} ${n(node.y + node.height / 2)})"`
     : ''
-  const attrs = `x="${n(layout.x)}" y="${n(firstLineY)}"${rotate} fill="${color}" font-family="Inter" font-size="${n(label.fontSize)}" font-weight="400" text-anchor="middle" dominant-baseline="central"`
-  const lines = layout.lines
-    .map((line, i) =>
-      `<tspan x="${n(layout.x)}" y="${n(firstLineY + i * layout.lineHeight)}">${esc(line)}</tspan>`,
-    )
+  const attrs = `x="${n(x)}" y="${n(firstLineY)}"${rotate} fill="${color}" font-family="Inter" font-size="${n(label.fontSize)}" font-weight="400" text-anchor="middle" dominant-baseline="central"`
+  const tspans = lines
+    .map((line, i) => `<tspan x="${n(x)}" y="${n(firstLineY + i * lineHeight)}">${esc(line)}</tspan>`)
     .join('')
-  return `<text ${attrs}>${lines}</text>`
+  return `<text ${attrs}>${tspans}</text>`
 }
 
 /** Whether a node kind can carry an inline label. */
