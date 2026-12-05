@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { ConnectorNode, Doc, Paint, SceneNode, Stroke } from '@/editor/model/types'
-import { ConnectorShape, RENDERERS } from './nodeRenderers'
+import { ConnectorShape, ShapeWithLabel } from './nodeRenderers'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
@@ -77,7 +77,7 @@ export const ShapeNode = memo(function ShapeNode({ node }: { node: Exclude<Leaf,
   if (!node.visible) return null
   return (
     <g data-node-id={node.id} transform={nodeTransform(node)} {...nodePaintAttrs(node)}>
-      {RENDERERS[node.type](node)}
+      <ShapeWithLabel node={node} />
     </g>
   )
 })

@@ -1,6 +1,13 @@
+import { isLabelable } from '@/editor/model/nodeKinds'
 import type { Doc } from '@/editor/model/types'
 import { useSelectionStore } from './selectionStore'
 import { useUIStore } from './uiStore'
+
+/** Whether the node's text can be edited in place: its own text or its label. */
+function editableText(node: Doc['nodes'][string] | undefined): boolean {
+  if (!node) return false
+  return node.type === 'text' || isLabelable(node)
+}
 
 /** Drop references to nodes that no longer exist (or changed type) after any doc change. */
 export function pruneStores(doc: Doc): void {
@@ -13,7 +20,7 @@ export function pruneStores(doc: Doc): void {
     anchorSelection?: number[]
   } = {}
 
-  if (ui.editingTextId && doc.nodes[ui.editingTextId]?.type !== 'text') {
+  if (ui.editingTextId && !editableText(doc.nodes[ui.editingTextId])) {
     patch.editingTextId = null
   }
 

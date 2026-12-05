@@ -1,6 +1,7 @@
 import { pathToSvgD } from './bezier'
 import { connectorEndpoints } from './connector'
 import { createConnector, createEllipse, createLine, createPath, createRect, createText } from './factory'
+import { labelColorFor, labelLayout } from './label'
 import type {
   ConnectorNode,
   Doc,
@@ -31,6 +32,11 @@ export interface NodeKindDefinition<T extends SceneNode = SceneNode> {
   create: (partial: Partial<T> & { x: number; y: number }) => T
   /** The SVG element name this kind draws as. */
   readonly element: string
+  /**
+   * Whether the kind draws a `label` at its centre. Text already is its own
+   * content and a connector has no interior, so both are false.
+   */
+  readonly labelable: boolean
   /** The element's geometry attributes in world coordinates, e.g. `x="1" y="2"`. */
   geometryAttrs: (node: T, ctx: KindContext) => string
   /** Text content of the element, already escaped; most kinds have none. */
@@ -65,6 +71,7 @@ const rect = defineKind<RectNode>({
   type: 'rect',
   create: createRect,
   element: 'rect',
+  labelable: true,
   geometryAttrs: (node) =>
     `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${n(node.cornerRadius)}"`,
   scaleExtras: (node, patch, factor) => {
@@ -76,6 +83,7 @@ const ellipse = defineKind<EllipseNode>({
   type: 'ellipse',
   create: createEllipse,
   element: 'ellipse',
+  labelable: true,
   geometryAttrs: (node) =>
     `cx="${n(node.x + node.width / 2)}" cy="${n(node.y + node.height / 2)}" rx="${n(node.width / 2)}" ry="${n(node.height / 2)}"`,
 })
@@ -84,6 +92,7 @@ const line = defineKind<LineNode>({
   type: 'line',
   create: createLine,
   element: 'line',
+  labelable: false,
   geometryAttrs: (node) => {
     const [x1, y1, x2, y2] = node.points
     return `x1="${n(node.x + x1)}" y1="${n(node.y + y1)}" x2="${n(node.x + x2)}" y2="${n(node.y + y2)}"`
@@ -94,6 +103,7 @@ const path = defineKind<PathNode>({
   type: 'path',
   create: createPath,
   element: 'path',
+  labelable: true,
   geometryAttrs: (node) => {
     // Shift the path data into world space by translating the anchors.
     const shifted = node.points.map((p) => ({ ...p, x: p.x + node.x, y: p.y + node.y }))
@@ -105,6 +115,7 @@ const text = defineKind<TextNode>({
   type: 'text',
   create: createText,
   element: 'text',
+  labelable: false,
   geometryAttrs: (node) =>
     `x="${n(textAnchorX(node))}" y="${n(node.y)}" font-family="${esc(node.fontFamily)}" font-size="${n(node.fontSize)}" font-weight="${node.fontWeight}" text-anchor="${TEXT_ANCHOR[node.align]}" dominant-baseline="text-before-edge"`,
   content: (node) =>
@@ -121,6 +132,7 @@ const connector = defineKind<ConnectorNode>({
   type: 'connector',
   create: createConnector,
   element: 'line',
+  labelable: false,
   geometryAttrs: (node, ctx) => {
     // Endpoints are derived from the bound nodes; a dangling bound node draws
     // nothing, and the store drops such connectors on the next change.
@@ -175,6 +187,37 @@ export function nodeElement(node: Exclude<SceneNode, { type: 'group' }>): {
 } {
   const def = NODE_KINDS[node.type] as NodeKindDefinition
   return { element: def.element, content: def.content?.(node) ?? '' }
+}
+
+/**
+ * A shape's inline label as standalone SVG text, or '' when it has none.
+ * Connectors and text nodes never carry one. The text is centred in the node
+ * box and drawn in world coordinates so it lines up with the shape element.
+ */
+export function nodeLabelSvg(node: Exclude<SceneNode, { type: 'group' }>): string {
+  if (!isLabelable(node)) return ''
+  const label = node.label
+  if (!label || label.text === '') return ''
+  const layout = labelLayout(node, label)
+  const firstLineY = layout.y - layout.height / 2 + layout.lineHeight / 2
+  const color = labelColorFor(node.fill, label.color)
+  // The shape carries `rotate(θ cx cy)`; the label is a sibling, so it needs
+  // the same transform to stay glued to the shape it belongs to.
+  const rotate = node.rotation
+    ? ` transform="rotate(${n(node.rotation)} ${n(node.x + node.width / 2)} ${n(node.y + node.height / 2)})"`
+    : ''
+  const attrs = `x="${n(layout.x)}" y="${n(firstLineY)}"${rotate} fill="${color}" font-family="Inter" font-size="${n(label.fontSize)}" font-weight="400" text-anchor="middle" dominant-baseline="central"`
+  const lines = layout.lines
+    .map((line, i) =>
+      `<tspan x="${n(layout.x)}" y="${n(firstLineY + i * layout.lineHeight)}">${esc(line)}</tspan>`,
+    )
+    .join('')
+  return `<text ${attrs}>${lines}</text>`
+}
+
+/** Whether a node kind can carry an inline label. */
+export function isLabelable(node: SceneNode): boolean {
+  return node.type !== 'group' && (NODE_KINDS[node.type] as NodeKindDefinition).labelable
 }
 
 /** Scale a node's kind-specific extras into `patch`, if the kind has any. */

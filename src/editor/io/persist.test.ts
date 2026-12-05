@@ -36,6 +36,27 @@ describe('exportJson / importJson', () => {
     expect(() => importJson(JSON.stringify(raw))).toThrow('文件格式不正确')
   })
 
+  it('round-trips a shape label', () => {
+    const doc = sampleDoc()
+    doc.nodes.a!.label = { text: '标题', fontSize: 18, color: '#FF0000' }
+    expect(importJson(exportJson(doc)).nodes.a!.label).toEqual({
+      text: '标题',
+      fontSize: 18,
+      color: '#FF0000',
+    })
+  })
+
+  it('rejects a malformed label instead of crashing the canvas later', () => {
+    const doc = sampleDoc()
+    const raw = JSON.parse(exportJson(doc)) as { doc: Doc }
+    ;(raw.doc.nodes.a as unknown as Record<string, unknown>).label = {
+      text: 42,
+      fontSize: 16,
+      color: 'auto',
+    }
+    expect(() => importJson(JSON.stringify(raw))).toThrow('文件格式不正确')
+  })
+
   it('rejects a child whose parent pointer disagrees with the children list', () => {
     const doc = sampleDoc()
     const raw = JSON.parse(exportJson(doc)) as { doc: Doc }

@@ -28,7 +28,23 @@ function validNode(n: unknown): n is SceneNode {
     isFiniteNumber(o.rotation) &&
     isFiniteNumber(o.opacity) &&
     typeof o.visible === 'boolean' &&
-    typeof o.locked === 'boolean'
+    typeof o.locked === 'boolean' &&
+    (o.label === undefined || validLabel(o.label))
+  )
+}
+
+/**
+ * A label is optional, but when present the renderer calls text methods on it,
+ * so a malformed one has to be rejected rather than crash the canvas later.
+ */
+function validLabel(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const l = value as Record<string, unknown>
+  return (
+    typeof l.text === 'string' &&
+    isFiniteNumber(l.fontSize) &&
+    l.fontSize > 0 &&
+    typeof l.color === 'string'
   )
 }
 

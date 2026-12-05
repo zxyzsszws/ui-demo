@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react'
 import { pathToSvgD } from '@/editor/model/bezier'
 import { arrowHeadPath, arrowLength, connectorEndpoints } from '@/editor/model/connector'
-import type { LeafType } from '@/editor/model/nodeKinds'
+import { labelColorFor, labelLayout } from '@/editor/model/label'
+import { isLabelable, type LeafType } from '@/editor/model/nodeKinds'
 import type {
   ConnectorNode,
   Doc,
@@ -70,6 +71,42 @@ function TextShape({ node }: { node: TextNode }) {
 type Leaf = Exclude<SceneNode, { type: 'group' }>
 
 /**
+ * A shape's label, drawn in the node's local space (the group is already
+ * translated to the box origin) and centred in the box. `pointerEvents="none"`
+ * keeps clicks landing on the shape, so a label never becomes a hit target.
+ */
+function NodeLabel({ node }: { node: Exclude<Leaf, ConnectorNode> }) {
+  if (!node.label || node.label.text === '') return null
+  // Local space: the box starts at 0,0, so pass a box of the node's size.
+  const local = { x: 0, y: 0, width: node.width, height: node.height }
+  const layout = labelLayout(local, node.label)
+  const firstLineY = layout.y - layout.height / 2 + layout.lineHeight / 2
+  const color = labelColorFor(node.fill, node.label.color)
+  return (
+    <text
+      data-label={true}
+      pointerEvents="none"
+      x={n(layout.x)}
+      y={n(firstLineY)}
+      fill={color}
+      stroke="none"
+      fontSize={n(node.label.fontSize)}
+      fontFamily="Inter"
+      fontWeight={400}
+      textAnchor="middle"
+      dominantBaseline="central"
+      style={{ userSelect: 'none' }}
+    >
+      {layout.lines.map((line, i) => (
+        <tspan key={i} x={n(layout.x)} y={n(firstLineY + i * layout.lineHeight)}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  )
+}
+
+/**
  * How each kind draws. Connector is absent: it needs the whole document to
  * resolve its endpoints, so it has its own component in ShapeNode instead.
  * The Record type still forces a renderer for every kind that has no such
@@ -83,6 +120,16 @@ export const RENDERERS: Record<DocumentFreeKind, (node: Leaf) => ReactElement> =
   line: (node) => <LineShape node={node as LineNode} />,
   path: (node) => <PathShape node={node as PathNode} />,
   text: (node) => <TextShape node={node as TextNode} />,
+}
+
+/** The shape plus its label, for the kinds that carry one. */
+export function ShapeWithLabel({ node }: { node: Exclude<Leaf, ConnectorNode> }) {
+  return (
+    <>
+      {RENDERERS[node.type](node)}
+      {isLabelable(node) && <NodeLabel node={node} />}
+    </>
+  )
 }
 
 /** Connector drawing, given the document its endpoints resolve against. */

@@ -10,6 +10,17 @@ export type Rect = { x: number; y: number; width: number; height: number }
 
 export type Paint = { type: 'solid'; color: string; opacity: number }
 
+/**
+ * Text carried inside a shape and drawn at its centre. It is a property of the
+ * node rather than a child, so clicking the shape always selects the shape.
+ * `color: 'auto'` picks black or white from the fill for contrast.
+ */
+export interface TextLabel {
+  text: string
+  fontSize: number
+  color: string
+}
+
 export type Stroke = {
   color: string
   width: number
@@ -41,6 +52,8 @@ export interface BaseNode {
   locked: boolean
   fill: Paint | null
   stroke: Stroke | null
+  /** Text drawn inside the shape, centred; absent when the shape has none. */
+  label?: TextLabel
 }
 
 export interface RectNode extends BaseNode {

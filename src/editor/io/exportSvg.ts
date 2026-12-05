@@ -1,6 +1,6 @@
 import { arrowHeadPath, arrowLength, connectorEndpoints } from '@/editor/model/connector'
 import { bboxOf, unionRects } from '@/editor/model/geometry'
-import { nodeElement, nodeGeometrySvg } from '@/editor/model/nodeKinds'
+import { nodeElement, nodeGeometrySvg, nodeLabelSvg } from '@/editor/model/nodeKinds'
 import {
   ROOT,
   type ConnectorNode,
@@ -60,7 +60,8 @@ function nodeSvg(doc: Doc, node: SceneNode): string {
   const { element, content } = nodeElement(node)
   const geometry = nodeGeometrySvg(node, { doc })
   const base = `<${element} ${geometry}${rotateAttr(node)} ${styleAttrs(node)}>${content}</${element}>`
-  return node.type === 'connector' ? base + connectorArrows(doc, node) : base
+  const label = nodeLabelSvg(node)
+  return node.type === 'connector' ? base + connectorArrows(doc, node) : base + label
 }
 
 /**
