@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { isLabelable } from '@/editor/kinds'
+import { EMPTY_LABEL, LABEL_FONT_SIZE, labelColor } from '@/editor/model/label'
 import type { ConnectorArrow, SceneNode, TextAlign } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -106,6 +108,7 @@ export function PropertiesPanel() {
   const allRects = nodes.every((n) => n.type === 'rect')
   const allTexts = nodes.every((n) => n.type === 'text')
   const allConnectors = nodes.every((n) => n.type === 'connector')
+  const allLabelable = nodes.every((n) => isLabelable(n))
   const fill = common(nodes, (n) => n.fill?.color ?? null)
   const strokeColor = common(nodes, (n) => n.stroke?.color ?? null)
   const strokeWidth = common(nodes, (n) => n.stroke?.width ?? 0)
@@ -156,6 +159,36 @@ export function PropertiesPanel() {
               ))}
             </select>
           </label>
+        </Section>
+      )}
+
+      {allLabelable && (
+        <Section title="图形文字">
+          <div className="field-grid">
+            <label className="number-field">
+              <span className="number-field-label">内容</span>
+              <input
+                type="text"
+                aria-label="图形文字"
+                value={common(nodes, (n) => n.label?.text ?? '') ?? ''}
+                onChange={(e) => {
+                  const text = e.target.value
+                  edit((n) => ({ label: { ...(n.label ?? EMPTY_LABEL), text } }))
+                }}
+              />
+            </label>
+            <NumberInput
+              label="图形字号"
+              value={common(nodes, (n) => n.label?.fontSize ?? LABEL_FONT_SIZE)}
+              min={1}
+              onCommit={(v) => edit((n) => ({ label: { ...(n.label ?? EMPTY_LABEL), fontSize: v } }))}
+            />
+          </div>
+          <ColorField
+            label="文字颜色"
+            value={common(nodes, (n) => labelColor(n, n.label ?? EMPTY_LABEL))}
+            onChange={(hex) => edit((n) => ({ label: { ...(n.label ?? EMPTY_LABEL), color: hex } }))}
+          />
         </Section>
       )}
 

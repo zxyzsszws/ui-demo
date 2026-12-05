@@ -34,7 +34,19 @@ function validNode(n: unknown): n is SceneNode {
     return false
   }
   // Kinds with fields of their own declare the extra checks.
-  return validateNodeData(o.type, o)
+  return validateNodeData(o.type, o) && validLabel(o.label)
+}
+
+/** The optional text inside a shape: absent, or an object with usable fields. */
+function validLabel(v: unknown): boolean {
+  if (v === undefined || v === null) return true
+  if (typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o.text === 'string' &&
+    isFiniteNumber(o.fontSize) &&
+    (o.color === null || typeof o.color === 'string')
+  )
 }
 
 /**

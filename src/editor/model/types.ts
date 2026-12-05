@@ -41,6 +41,16 @@ export interface BaseNode {
   locked: boolean
   fill: Paint | null
   stroke: Stroke | null
+  /** Text drawn inside the shape, centred in its box; only kinds that declare it use it. */
+  label?: NodeLabel
+}
+
+/** The text inside a shape: wrapped to the shape's width, centred, clipped to its height. */
+export interface NodeLabel {
+  text: string
+  fontSize: number
+  /** Explicit colour; null picks black or white by contrast with the fill. */
+  color: string | null
 }
 
 export interface RectNode extends BaseNode {

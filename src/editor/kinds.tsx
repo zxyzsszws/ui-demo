@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { pathToSvgD } from './model/bezier'
 import { SIDES, connectorPoints, freeEnd } from './model/connector'
 import { newId } from './model/ids'
+import { LABEL_FONT, layoutLabel } from './model/label'
 import type {
   AnchorSide,
   ConnectorEnd,
@@ -53,6 +54,8 @@ export interface NodeKind<K extends NodeType> {
   scale?(node: NodeOf<K>, patch: NodePatch, factor: number): void
   /** True when the node owns children and its bounds derive from them. */
   container?: boolean
+  /** True when the node can carry text inside it (see `model/label`). */
+  labelable?: boolean
   /** Extra checks on an imported node of this kind; false rejects the file. */
   validate?(raw: Record<string, unknown>): boolean
 }
@@ -109,6 +112,7 @@ function base(partial: { x: number; y: number } & Partial<SceneNode>): Defaults 
 
 const rect: NodeKind<'rect'> = {
   type: 'rect',
+  labelable: true,
   create(partial) {
     return {
       ...base(partial),
@@ -132,6 +136,7 @@ const rect: NodeKind<'rect'> = {
 
 const ellipse: NodeKind<'ellipse'> = {
   type: 'ellipse',
+  labelable: true,
   create(partial) {
     return {
       ...base(partial),
@@ -189,6 +194,7 @@ const line: NodeKind<'line'> = {
 
 const path: NodeKind<'path'> = {
   type: 'path',
+  labelable: true,
   create(partial) {
     return {
       ...base(partial),
@@ -419,6 +425,20 @@ const connector: NodeKind<'connector'> = {
   },
 }
 
+/** The text inside a shape, centred in its box and rotated with the shape. */
+function labelSvg(node: SceneNode): string {
+  const label = node.label
+  if (!label) return ''
+  const { lines, lineHeight, color } = layoutLabel(node, label)
+  if (lines.length === 0) return ''
+  const x = node.x + node.width / 2
+  const top = node.y + (node.height - lines.length * lineHeight) / 2
+  const tspans = lines
+    .map((line, i) => `<tspan x="${n(x)}" y="${n(top + i * lineHeight)}">${esc(line)}</tspan>`)
+    .join('')
+  return `<text font-family="${LABEL_FONT.fontFamily}" font-size="${n(label.fontSize)}" font-weight="${LABEL_FONT.fontWeight}" text-anchor="middle" dominant-baseline="text-before-edge" fill="${color}"${rotateAttr(node)}>${tspans}</text>`
+}
+
 /** Every kind, keyed by its node type. */
 export const KINDS: { [K in NodeType]: NodeKind<K> } = {
   rect,
@@ -452,6 +472,11 @@ export function isContainer(node: SceneNode): boolean {
   return kindOf(node).container === true
 }
 
+/** Whether the node can carry text inside it. */
+export function isLabelable(node: SceneNode): boolean {
+  return kindOf(node).labelable === true
+}
+
 /** Build a node of `type` with that kind's defaults. */
 export function createNode<K extends NodeType>(
   type: K,
@@ -467,7 +492,9 @@ export function renderShape(node: SceneNode): ReactElement | null {
 
 /** The node's standalone SVG markup, or '' when it is hidden. */
 export function nodeToSvg(doc: Doc, node: SceneNode): string {
-  return node.visible ? kindOf(node).toSvg(doc, node) : ''
+  if (!node.visible) return ''
+  const label = isLabelable(node) && node.label ? labelSvg(node) : ''
+  return kindOf(node).toSvg(doc, node) + label
 }
 
 /** Scale the kind-specific extras that follow the node size. */

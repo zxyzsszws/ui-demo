@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { isContainer } from '@/editor/kinds'
+import { isContainer, isLabelable } from '@/editor/kinds'
 import { screenToWorld } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -186,6 +186,10 @@ export function Canvas() {
             // Double-click a path to enter path editing mode.
             useSelectionStore.getState().select([node.id])
             useUIStore.getState().setPathEditing(node.id)
+          } else if (node && isLabelable(node)) {
+            // Double-click a shape to edit the text inside it.
+            useSelectionStore.getState().select([node.id])
+            useUIStore.getState().setEditingText(node.id)
           } else if (!node) {
             // Double-click empty space exits path editing.
             useUIStore.getState().setPathEditing(null)

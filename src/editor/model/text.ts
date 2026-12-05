@@ -25,6 +25,14 @@ function context(): CanvasRenderingContext2D | null {
   return ctx
 }
 
+/** The width of one line, measured with canvas 2d when it is available. */
+function measureWidth(s: string, style: TextStyle): number {
+  const c = context()
+  if (!c) return s.length * style.fontSize * EST_CHAR
+  c.font = `${style.fontWeight} ${style.fontSize}px ${style.fontFamily}`
+  return c.measureText(s).width
+}
+
 /** Split lines at maxWidth, breaking long words character by character. */
 function wrap(lines: string[], maxWidth: number, measure: (s: string) => number): string[] {
   const out: string[] = []
@@ -47,20 +55,18 @@ function wrap(lines: string[], maxWidth: number, measure: (s: string) => number)
   return out
 }
 
+/** Wrap `lines` to `maxWidth`, measured the way text nodes are measured. */
+export function wrapLines(lines: string[], style: TextStyle, maxWidth: number): string[] {
+  return wrap(lines, maxWidth, (s) => measureWidth(s, style))
+}
+
 /**
  * Measure text with canvas 2d when available, falling back to a character
  * width estimate (0.6 × fontSize) so tests and SSR never crash. Height is
  * always line count × fontSize × lineHeight.
  */
 export const defaultMeasurer: TextMeasurer = (lines, style) => {
-  const c = context()
-  const measure = c
-    ? (s: string): number => {
-        c.font = `${style.fontWeight} ${style.fontSize}px ${style.fontFamily}`
-        return c.measureText(s).width
-      }
-    : (s: string): number => s.length * style.fontSize * EST_CHAR
-
+  const measure = (s: string): number => measureWidth(s, style)
   const laid = style.maxWidth !== undefined ? wrap(lines, style.maxWidth, measure) : lines
   const longest = Math.max(0, ...laid.map(measure))
   return {

@@ -1,5 +1,6 @@
 import { memo } from 'react'
-import { isContainer, renderShape } from '@/editor/kinds'
+import { isContainer, isLabelable, renderShape } from '@/editor/kinds'
+import { LABEL_FONT, layoutLabel } from '@/editor/model/label'
 import type { Doc, Paint, SceneNode, Stroke } from '@/editor/model/types'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
@@ -43,6 +44,37 @@ export function nodeTransform(node: SceneNode): string {
 }
 
 /**
+ * The text inside a shape, centred in the node's local box. It never takes
+ * pointer events, so a click anywhere on the shape selects the shape.
+ */
+function LabelShape({ node }: { node: SceneNode }) {
+  const label = node.label
+  if (!label) return null
+  const { lines, lineHeight, color } = layoutLabel(node, label)
+  if (lines.length === 0) return null
+  const top = (node.height - lines.length * lineHeight) / 2
+  return (
+    <text
+      data-label
+      fontSize={n(label.fontSize)}
+      fontFamily={LABEL_FONT.fontFamily}
+      fontWeight={LABEL_FONT.fontWeight}
+      textAnchor="middle"
+      dominantBaseline="text-before-edge"
+      fill={color}
+      stroke="none"
+      pointerEvents="none"
+    >
+      {lines.map((line, i) => (
+        <tspan key={i} x={n(node.width / 2)} y={n(top + i * lineHeight)}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  )
+}
+
+/**
  * A leaf node as a <g data-node-id> carrying the transform and the paint,
  * wrapped around the shape its kind renders.
  *
@@ -54,6 +86,7 @@ export const ShapeNode = memo(function ShapeNode({ node }: { node: SceneNode }) 
   return (
     <g data-node-id={node.id} transform={nodeTransform(node)} {...nodePaintAttrs(node)}>
       {renderShape(node)}
+      {isLabelable(node) && <LabelShape node={node} />}
     </g>
   )
 })

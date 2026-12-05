@@ -193,4 +193,28 @@ describe('buildSvg', () => {
     expect(svg.match(/<polygon/g)).toHaveLength(2)
     expect(svg).not.toContain('pointer-events')
   })
+
+  it('exports the label inside a shape, centred and rotated with it', () => {
+    const doc = docWith([
+      createRect({
+        id: 'a',
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 100,
+        label: { text: '标题', fontSize: 14, color: null },
+      }),
+    ])
+    const svg = buildSvg(doc)
+    expect(svg).toContain('text-anchor="middle"')
+    expect(svg).toContain('>标题</tspan>')
+    // The default fill is bright, so the label exports in black.
+    expect(svg).toContain('fill="#000000"')
+    expect(svg).not.toContain('pointer-events')
+  })
+
+  it('exports nothing extra for a shape without a label', () => {
+    const svg = buildSvg(docWith([createRect({ id: 'a', x: 0, y: 0 })]))
+    expect(svg).not.toContain('<text')
+  })
 })
