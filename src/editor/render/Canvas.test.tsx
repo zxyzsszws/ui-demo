@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createEllipse,
@@ -8,6 +8,8 @@ import {
   createRect,
   createText,
 } from '@/editor/model/factory'
+import { screenToWorld } from '@/editor/model/viewport'
+import { useSelectionStore } from '@/editor/store/selectionStore'
 import { ROOT, emptyDoc, type NodeId, type SceneNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useUIStore } from '@/editor/store/uiStore'
@@ -323,5 +325,130 @@ describe('Canvas', () => {
     // A leaf's only prop is its node object. Immer keeps that object for every
     // untouched node, so editing one shape must render that leaf and no other.
     expect(leafRenders.count).toBe(afterMount + 3)
+  })
+})
+
+describe('Canvas wheel zoom', () => {
+  /** jsdom has no layout, so the svg is given a rect for client→screen maths. */
+  function mountSized(): SVGSVGElement {
+    const view = render(<Canvas />)
+    const svg = view.container.querySelector('svg')!
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    } as DOMRect)
+    return svg
+  }
+
+  it('zooms in on a wheel-up and out on a wheel-down', () => {
+    const svg = mountSized()
+    fireEvent.wheel(svg, { deltaY: -120, clientX: 400, clientY: 300 })
+    expect(useUIStore.getState().viewport.zoom).toBeGreaterThan(1)
+    const zoomedIn = useUIStore.getState().viewport.zoom
+    fireEvent.wheel(svg, { deltaY: 240, clientX: 400, clientY: 300 })
+    expect(useUIStore.getState().viewport.zoom).toBeLessThan(zoomedIn)
+  })
+
+  it('keeps the point under the cursor fixed while zooming', () => {
+    const svg = mountSized()
+    const before = useUIStore.getState().viewport
+    const cursor = { x: 300, y: 200 }
+    fireEvent.wheel(svg, { deltaY: -200, clientX: cursor.x, clientY: cursor.y })
+    const after = useUIStore.getState().viewport
+    expect(screenToWorld(cursor, after).x).toBeCloseTo(screenToWorld(cursor, before).x, 5)
+    expect(screenToWorld(cursor, after).y).toBeCloseTo(screenToWorld(cursor, before).y, 5)
+  })
+
+  it('prevents the page from scrolling behind the canvas', () => {
+    const svg = mountSized()
+    const event = new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true })
+    svg.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('does not zoom on a horizontal-only trackpad swipe', () => {
+    const svg = mountSized()
+    fireEvent.wheel(svg, { deltaX: 120, deltaY: 0 })
+    expect(useUIStore.getState().viewport).toEqual({ tx: 0, ty: 0, zoom: 1 })
+  })
+})
+
+describe('Canvas hand tool', () => {
+  function mountSized(): SVGSVGElement {
+    const view = render(<Canvas />)
+    const svg = view.container.querySelector('svg')!
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    } as DOMRect)
+    return svg
+  }
+
+  function pointer(target: Element, type: string, init: MouseEventInit = {}): void {
+    const event = new MouseEvent(type, { bubbles: true, ...init })
+    Object.defineProperty(event, 'pointerId', { value: 1 })
+    fireEvent(target, event)
+  }
+
+  it('pans the canvas when the hand tool is active', () => {
+    act(() => {
+      useUIStore.getState().setTool('hand')
+    })
+    const svg = mountSized()
+    pointer(svg, 'pointerdown', { clientX: 100, clientY: 100 })
+    pointer(svg, 'pointermove', { clientX: 160, clientY: 130 })
+    pointer(svg, 'pointerup', { clientX: 160, clientY: 130 })
+    expect(useUIStore.getState().viewport).toEqual({ tx: 60, ty: 30, zoom: 1 })
+  })
+
+  it('pans the canvas while the space key has switched to the hand tool', () => {
+    // useKeyboard turns a held Space into the hand tool; the canvas must have
+    // a tool registered for it or the drag would silently do nothing.
+    act(() => {
+      useUIStore.getState().setTool('hand')
+    })
+    const svg = mountSized()
+    expect(document.querySelector('svg.canvas-svg')).toHaveStyle({ cursor: 'grab' })
+    pointer(svg, 'pointerdown', { clientX: 0, clientY: 0 })
+    pointer(svg, 'pointermove', { clientX: 25, clientY: 10 })
+    expect(useUIStore.getState().viewport).toMatchObject({ tx: 25, ty: 10 })
+  })
+
+  it('pans with a middle-button drag without switching tools or selecting', () => {
+    seedDoc([createRect({ id: 'a', x: 0, y: 0, width: 100, height: 100 })])
+    const svg = mountSized()
+    act(() => {
+      useUIStore.getState().setTool('select')
+    })
+    pointer(svg, 'pointerdown', { clientX: 10, clientY: 10, button: 1 })
+    pointer(svg, 'pointermove', { clientX: 60, clientY: 40, button: 1 })
+    pointer(svg, 'pointerup', { clientX: 60, clientY: 40, button: 1 })
+    expect(useUIStore.getState().viewport).toMatchObject({ tx: 50, ty: 30 })
+    expect(useUIStore.getState().activeTool).toBe('select')
+    expect(useSelectionStore.getState().selectedIds).toEqual([])
+  })
+
+  it('leaves a left-button press to the active tool', () => {
+    seedDoc([createRect({ id: 'a', x: 0, y: 0, width: 100, height: 100 })])
+    mountSized()
+    const shape = document.querySelector('[data-node-id="a"] rect')!
+    pointer(shape, 'pointerdown', { clientX: 10, clientY: 10 })
+    pointer(shape, 'pointerup', { clientX: 10, clientY: 10 })
+    expect(useSelectionStore.getState().selectedIds).toEqual(['a'])
+    expect(useUIStore.getState().viewport).toEqual({ tx: 0, ty: 0, zoom: 1 })
   })
 })
