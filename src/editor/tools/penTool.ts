@@ -1,4 +1,5 @@
 import { createPath } from '@/editor/model/factory'
+import { fitPathBox } from '@/editor/model/pathBox'
 import type { NodeId, PathPoint, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
@@ -28,28 +29,37 @@ export function makePenTool(): Tool {
   let dragged = false
   let open = false
 
+  /**
+   * The anchors of the path being drawn, as world positions. The document
+   * stores them relative to the node box, so the tool converts on the way out.
+   */
   const points = (): PathPoint[] => {
     if (!pathId) return []
     const n = useDocumentStore.getState().doc.nodes[pathId]
-    return n?.type === 'path' ? n.points : []
+    if (n?.type !== 'path') return []
+    return n.points.map((p) => ({ ...p, x: n.x + p.x, y: n.y + p.y }))
   }
 
+  /**
+   * Store the anchors (world positions) and tighten the node box around them,
+   * so the path is drawn exactly where the pointer went.
+   */
   const writePoints = (next: PathPoint[], closed?: boolean): void => {
     if (!pathId) return
     useDocumentStore.getState().mutate((draft) => {
       const n = draft.nodes[pathId!]
       if (n?.type !== 'path') return
-      n.points = next
+      const fitted = fitPathBox(
+        { x: n.x, y: n.y, width: n.width, height: n.height },
+        next,
+        n.rotation,
+      )
+      n.points = fitted.points
+      n.x = fitted.box.x
+      n.y = fitted.box.y
+      n.width = fitted.box.width
+      n.height = fitted.box.height
       if (closed !== undefined) n.closed = closed
-      // Keep the node box in sync with its anchors.
-      if (next.length > 0) {
-        const xs = next.map((p) => p.x)
-        const ys = next.map((p) => p.y)
-        n.x = Math.min(...xs)
-        n.y = Math.min(...ys)
-        n.width = Math.max(...xs) - n.x
-        n.height = Math.max(...ys) - n.y
-      }
     })
   }
 

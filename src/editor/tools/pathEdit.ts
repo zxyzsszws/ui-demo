@@ -5,31 +5,51 @@ import {
   nearestOnPath,
   toggleSmooth,
 } from '@/editor/model/bezier'
-import type { NodeId, Vec2 } from '@/editor/model/types'
+import { rotatePoint } from '@/editor/model/geometry'
+import { fitPathBox } from '@/editor/model/pathBox'
+import type { NodeId, PathPoint, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
 import { useUIStore } from '@/editor/store/uiStore'
 
-/** Run one path mutation as a single history step. */
-function edit(pathId: NodeId, fn: (points: import('@/editor/model/types').PathPoint[], closed: boolean) => { points: import('@/editor/model/types').PathPoint[]; closed?: boolean } | null): void {
+/**
+ * Run one path mutation as a single history step.
+ *
+ * The document stores anchors relative to the node box. `fn` receives them as
+ * world positions and returns world positions, so it can take the world
+ * coordinates the pointer produces; the box is then tightened around the
+ * anchors without moving them on the canvas.
+ */
+function edit(
+  pathId: NodeId,
+  fn: (points: PathPoint[], closed: boolean) => { points: PathPoint[]; closed?: boolean } | null,
+): void {
   const store = useDocumentStore.getState()
   store.begin('路径编辑')
   try {
     store.mutate((draft) => {
       const n = draft.nodes[pathId]
       if (n?.type !== 'path') return
-      const result = fn(n.points, n.closed)
+      // Anchors are box-relative and the node may be rotated, so the world
+      // position of an anchor includes the rotation about the box centre.
+      const center = { x: n.x + n.width / 2, y: n.y + n.height / 2 }
+      const world = n.points.map((p) => {
+        const abs = rotatePoint({ x: n.x + p.x, y: n.y + p.y }, center, n.rotation)
+        return { ...p, x: abs.x, y: abs.y }
+      })
+      const result = fn(world, n.closed)
       if (!result) return
-      n.points = result.points
+      const fitted = fitPathBox(
+        { x: n.x, y: n.y, width: n.width, height: n.height },
+        result.points,
+        n.rotation,
+      )
+      n.points = fitted.points
       if (result.closed !== undefined) n.closed = result.closed
-      if (n.points.length > 0) {
-        const xs = n.points.map((p) => p.x)
-        const ys = n.points.map((p) => p.y)
-        n.x = Math.min(...xs)
-        n.y = Math.min(...ys)
-        n.width = Math.max(...xs) - n.x
-        n.height = Math.max(...ys) - n.y
-      }
+      n.x = fitted.box.x
+      n.y = fitted.box.y
+      n.width = fitted.box.width
+      n.height = fitted.box.height
     })
   } finally {
     store.end()
@@ -65,7 +85,13 @@ export function insertAnchorAt(pathId: NodeId, at: Vec2): void {
   const n = doc.nodes[pathId]
   if (n?.type !== 'path') return
   const zoom = useUIStore.getState().viewport.zoom
-  const hit = nearestOnPath(n.points, n.closed, at, zoom)
+  // The document holds box-relative anchors; the search runs in world space.
+  const center = { x: n.x + n.width / 2, y: n.y + n.height / 2 }
+  const world = n.points.map((p) => {
+    const abs = rotatePoint({ x: n.x + p.x, y: n.y + p.y }, center, n.rotation)
+    return { ...p, x: abs.x, y: abs.y }
+  })
+  const hit = nearestOnPath(world, n.closed, at, zoom)
   if (hit.segment < 0) return
   edit(pathId, (points) => ({ points: insertAnchor(points, hit.segment, hit.t) }))
 }

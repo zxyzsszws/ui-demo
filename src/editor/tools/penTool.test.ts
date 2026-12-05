@@ -23,6 +23,10 @@ const pathNode = () => {
   return doc.nodes[id] as PathNode
 }
 
+/** Where the canvas draws each anchor: the node origin plus its local point. */
+const drawn = (node: PathNode): number[][] =>
+  node.points.map((p) => [node.x + p.x, node.y + p.y])
+
 beforeEach(() => {
   useDocumentStore.getState().loadDoc(emptyDoc())
   useSelectionStore.setState({ selectedIds: [], hoveredId: null, enteredGroupId: null })
@@ -137,6 +141,41 @@ describe('makePenTool', () => {
     expect(useDocumentStore.getState().historyDepth()).toBe(1)
     useDocumentStore.getState().undo()
     expect(useDocumentStore.getState().doc.childrenByParent[ROOT]).toEqual([])
+  })
+
+  it('places the anchors exactly where the pointer clicked', () => {
+    const tool = makePenTool()
+    for (const [x, y] of [[100, 100], [150, 120]] as const) {
+      tool.onPointerDown(at(x, y))
+      tool.onPointerUp(at(x, y))
+    }
+    expect(drawn(pathNode())).toEqual([[100, 100], [150, 120]])
+  })
+
+  it('keeps the node box on the bounding box of its anchors', () => {
+    const tool = makePenTool()
+    for (const [x, y] of [[100, 100], [150, 120]] as const) {
+      tool.onPointerDown(at(x, y))
+      tool.onPointerUp(at(x, y))
+    }
+    const node = pathNode()
+    expect({ x: node.x, y: node.y, width: node.width, height: node.height }).toEqual({
+      x: 100,
+      y: 100,
+      width: 50,
+      height: 20,
+    })
+  })
+
+  it('pulls a handle from the anchor it belongs to', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(100, 100))
+    tool.onPointerMove(at(130, 100))
+    tool.onPointerUp(at(130, 100))
+    const node = pathNode()
+    const p = node.points[0]!
+    expect(p.handleOut).toEqual({ x: 30, y: 0 })
+    expect(p.handleIn).toEqual({ x: -30, y: 0 })
   })
 
   it('deactivating mid-session keeps the drawn points as one step', () => {
