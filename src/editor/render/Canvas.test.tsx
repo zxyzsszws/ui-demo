@@ -21,10 +21,13 @@ const leafRenders = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./ShapeNode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./ShapeNode')>()
   const { memo } = await import('react')
-  const CountedShape = memo(function CountedShape(props: { node: Parameters<typeof actual.ShapeNode>[0]['node'] }) {
+  type LeafProps = { node: Parameters<typeof actual.ShapeNode>[0]['node'] }
+  const CountedShape = memo(function CountedShape(props: LeafProps) {
     leafRenders.count += 1
     return <actual.ShapeNode {...props} />
   })
+  // GroupNodeView and NodeView call ShapeNode, so replacing it counts every
+  // ordinary leaf render while leaving groups and connectors out of the count.
   return { ...actual, ShapeNode: CountedShape }
 })
 

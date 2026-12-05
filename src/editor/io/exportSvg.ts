@@ -50,7 +50,7 @@ function nodeSvg(doc: Doc, node: SceneNode): string {
   // The kind registry supplies the element and its geometry; transform and
   // paint are common to every leaf and stay here so their order is uniform.
   const { element, content } = nodeElement(node)
-  const geometry = nodeGeometrySvg(node)
+  const geometry = nodeGeometrySvg(node, { doc })
   return `<${element} ${geometry}${rotateAttr(node)} ${styleAttrs(node)}>${content}</${element}>`
 }
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { bboxOf, rectsIntersect } from '@/editor/model/geometry'
 import { ROOT, type Doc, type NodeId, type Rect } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
@@ -76,14 +76,31 @@ export function visibleNodeIds(
   return ids.filter((id) => keep.has(id))
 }
 
-/** Memoised set form of visibleNodeIds, for membership tests while rendering. */
+/**
+ * Memoised set form of visibleNodeIds, for membership tests while rendering.
+ *
+ * The returned set keeps its identity while its contents are unchanged: the
+ * document object changes on every edit, but a set rebuilt then would make
+ * every memoised child re-render, so identical contents reuse the old set.
+ */
 export function useVisibleNodeSet(
   doc: Doc,
   viewport: Viewport,
   size: { width: number; height: number },
 ): ReadonlySet<NodeId> {
-  return useMemo(
+  const next = useMemo(
     () => new Set(visibleNodeIds(doc, viewport, size)),
     [doc, viewport, size.width, size.height],
   )
+  const ref = useRef<ReadonlySet<NodeId>>(next)
+  if (!sameMembers(ref.current, next)) ref.current = next
+  return ref.current
+}
+
+/** Whether two id sets hold exactly the same members. */
+function sameMembers(a: ReadonlySet<NodeId>, b: ReadonlySet<NodeId>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
 }

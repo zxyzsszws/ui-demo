@@ -9,7 +9,7 @@ import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { makeTextTool } from '@/editor/tools/textTool'
 import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
-import { GroupNodeView, ShapeNode } from './ShapeNode'
+import { ConnectorNodeView, GroupNodeView, ShapeNode } from './ShapeNode'
 import { Guides } from './Guides'
 import { PathEditOverlay } from './PathEditOverlay'
 import { SelectionOverlay } from './SelectionOverlay'
@@ -182,11 +182,13 @@ export function Canvas() {
               const node = doc.nodes[id]
               // Only reachable nodes are drawn: a culled group has nothing visible below it.
               if (!node || !visible.has(id)) return null
-              return node.type === 'group' ? (
-                <GroupNodeView key={id} node={node} doc={doc} visible={visible} />
-              ) : (
-                <ShapeNode key={id} node={node} />
-              )
+              if (node.type === 'group') {
+                return <GroupNodeView key={id} node={node} doc={doc} visible={visible} />
+              }
+              if (node.type === 'connector') {
+                return <ConnectorNodeView key={id} node={node} doc={doc} />
+              }
+              return <ShapeNode key={id} node={node} />
             })}
           </g>
           <g data-layer="overlay" pointerEvents="none">

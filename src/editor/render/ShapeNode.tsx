@@ -1,6 +1,6 @@
 import { memo } from 'react'
-import type { Doc, Paint, SceneNode, Stroke } from '@/editor/model/types'
-import { RENDERERS } from './nodeRenderers'
+import type { ConnectorNode, Doc, Paint, SceneNode, Stroke } from '@/editor/model/types'
+import { ConnectorShape, RENDERERS } from './nodeRenderers'
 
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
@@ -45,14 +45,35 @@ export function nodeTransform(node: SceneNode): string {
 type Leaf = Exclude<SceneNode, { type: 'group' }>
 
 /**
+ * A connector derives its geometry from the nodes it is bound to, so it is the
+ * one leaf whose drawing depends on the document. Keeping it in its own
+ * component means every other leaf keeps the node-only memo contract.
+ */
+export const ConnectorNodeView = memo(function ConnectorNodeView({
+  node,
+  doc,
+}: {
+  node: ConnectorNode
+  doc: Doc
+}) {
+  if (!node.visible) return null
+  return (
+    <g data-node-id={node.id} transform={nodeTransform(node)} {...nodePaintAttrs(node)}>
+      <ConnectorShape node={node} doc={doc} />
+    </g>
+  )
+})
+
+/**
  * A leaf node as a <g data-node-id> carrying the transform and the paint,
  * wrapped around the shape itself. The shape comes from the per-kind renderer
  * registry, so adding a kind does not touch this file.
  *
  * Props are the node object and nothing else: Immer keeps the object identity
  * of every untouched node across edits, so memo skips every unchanged leaf.
+ * Connectors are excluded because they need the document; see ConnectorNodeView.
  */
-export const ShapeNode = memo(function ShapeNode({ node }: { node: Leaf }) {
+export const ShapeNode = memo(function ShapeNode({ node }: { node: Exclude<Leaf, ConnectorNode> }) {
   if (!node.visible) return null
   return (
     <g data-node-id={node.id} transform={nodeTransform(node)} {...nodePaintAttrs(node)}>
@@ -67,6 +88,10 @@ type Renderable = { node: SceneNode; doc: Doc; visible: ReadonlySet<string> }
  * A group as a plain <g> with no id, so a click always resolves to the leaf
  * shape under the cursor. Its children are rendered in childrenByParent order;
  * hidden nodes and nodes outside the visible set are skipped.
+ *
+ * The dispatch is written out here rather than hidden in a shared wrapper: only
+ * groups and connectors need the document, and handing it to an ordinary leaf
+ * would make its memo re-run on every unrelated edit.
  */
 export const GroupNodeView = memo(function GroupNodeView({ node, doc, visible }: Renderable) {
   if (!node.visible || node.type !== 'group') return null
@@ -76,11 +101,13 @@ export const GroupNodeView = memo(function GroupNodeView({ node, doc, visible }:
       {kids.map((id) => {
         const child = doc.nodes[id]
         if (!child || !visible.has(id)) return null
-        return child.type === 'group' ? (
-          <GroupNodeView key={id} node={child} doc={doc} visible={visible} />
-        ) : (
-          <ShapeNode key={id} node={child} />
-        )
+        if (child.type === 'group') {
+          return <GroupNodeView key={id} node={child} doc={doc} visible={visible} />
+        }
+        if (child.type === 'connector') {
+          return <ConnectorNodeView key={id} node={child} doc={doc} />
+        }
+        return <ShapeNode key={id} node={child} />
       })}
     </g>
   )

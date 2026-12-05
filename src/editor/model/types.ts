@@ -1,6 +1,6 @@
 export type NodeId = string
 
-export type NodeType = 'rect' | 'ellipse' | 'line' | 'path' | 'text' | 'group'
+export type NodeType = 'rect' | 'ellipse' | 'line' | 'path' | 'text' | 'connector' | 'group'
 
 export const ROOT = 'root'
 export type ParentId = NodeId | typeof ROOT
@@ -80,12 +80,33 @@ export interface GroupNode extends BaseNode {
   type: 'group'
 }
 
+export type ConnectorSide = 'top' | 'right' | 'bottom' | 'left'
+
+/** One end of a connector: attached to a node's side, or a free world point. */
+export type ConnectorEnd = { nodeId: NodeId; side: ConnectorSide } | { point: Vec2 }
+
+export type ArrowHead = 'none' | 'end' | 'both'
+
+/**
+ * A connector between shapes. Its geometry is derived from the ends, never
+ * stored: a bound end follows its node's side midpoint as that node moves,
+ * scales and rotates. The node box is kept in sync with the derived line so
+ * selection outlines and hit testing stay correct.
+ */
+export interface ConnectorNode extends BaseNode {
+  type: 'connector'
+  from: ConnectorEnd
+  to: ConnectorEnd
+  arrow: ArrowHead
+}
+
 export type SceneNode =
   | RectNode
   | EllipseNode
   | LineNode
   | PathNode
   | TextNode
+  | ConnectorNode
   | GroupNode
 
 export interface Doc {

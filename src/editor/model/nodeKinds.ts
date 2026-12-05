@@ -1,6 +1,9 @@
 import { pathToSvgD } from './bezier'
-import { createEllipse, createLine, createPath, createRect, createText } from './factory'
+import { connectorEndpoints } from './connector'
+import { createConnector, createEllipse, createLine, createPath, createRect, createText } from './factory'
 import type {
+  ConnectorNode,
+  Doc,
   EllipseNode,
   LineNode,
   NodeType,
@@ -9,6 +12,13 @@ import type {
   SceneNode,
   TextNode,
 } from './types'
+
+/**
+ * The document a kind may need to resolve geometry. A connector derives its
+ * endpoints from the nodes it is bound to, so it needs the whole document;
+ * every other kind only needs its own node and ignores this.
+ */
+export type KindContext = { doc: Doc }
 
 /**
  * One definition per leaf node kind. Every place that used to switch on
@@ -22,7 +32,7 @@ export interface NodeKindDefinition<T extends SceneNode = SceneNode> {
   /** The SVG element name this kind draws as. */
   readonly element: string
   /** The element's geometry attributes in world coordinates, e.g. `x="1" y="2"`. */
-  geometryAttrs: (node: T) => string
+  geometryAttrs: (node: T, ctx: KindContext) => string
   /** Text content of the element, already escaped; most kinds have none. */
   content?: (node: T) => string
   /** Scale the kind's own numeric extras (corner radius, font size) by a resize factor. */
@@ -107,9 +117,22 @@ const text = defineKind<TextNode>({
   },
 })
 
-/** Every leaf kind, keyed by type. A new kind must be added here. */
-export const NODE_KINDS = { rect, ellipse, line, path, text } as const
+const connector = defineKind<ConnectorNode>({
+  type: 'connector',
+  create: createConnector,
+  element: 'line',
+  geometryAttrs: (node, ctx) => {
+    // Endpoints are derived from the bound nodes; a dangling bound node draws
+    // nothing, and the store drops such connectors on the next change.
+    const ends = connectorEndpoints(node.from, node.to, ctx.doc.nodes)
+    if (!ends) return 'x1="0" y1="0" x2="0" y2="0"'
+    const [a, b] = ends
+    return `x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}"`
+  },
+})
 
+/** Every leaf kind, keyed by type. A new kind must be added here. */
+export const NODE_KINDS = { rect, ellipse, line, path, text, connector } as const
 export type LeafType = keyof typeof NODE_KINDS
 
 /** The leaf kinds that have a registry entry. */
@@ -138,8 +161,11 @@ export function createNode(
 }
 
 /** SVG geometry attributes for a leaf node, in world coordinates. */
-export function nodeGeometrySvg(node: Exclude<SceneNode, { type: 'group' }>): string {
-  return (NODE_KINDS[node.type] as NodeKindDefinition).geometryAttrs(node)
+export function nodeGeometrySvg(
+  node: Exclude<SceneNode, { type: 'group' }>,
+  ctx: KindContext,
+): string {
+  return (NODE_KINDS[node.type] as NodeKindDefinition).geometryAttrs(node, ctx)
 }
 
 /** The element name and content a leaf node exports as. */

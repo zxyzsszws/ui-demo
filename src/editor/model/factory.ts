@@ -1,4 +1,6 @@
 import type {
+  ArrowHead,
+  ConnectorNode,
   EllipseNode,
   GroupNode,
   LineNode,
@@ -123,4 +125,32 @@ export function createGroup(partial: Partial<GroupNode> & { x: number; y: number
     height: partial.height ?? 0,
     ...partial,
   } as GroupNode
+}
+
+/**
+ * A connector between shapes. Its box starts empty; the store keeps it in
+ * sync with the derived line so selection and hit testing follow the ends.
+ */
+export function createConnector(
+  partial: Partial<ConnectorNode> & { x: number; y: number },
+): ConnectorNode {
+  return {
+    ...base(partial),
+    id: partial.id ?? newId(),
+    name: partial.name ?? '连线',
+    type: 'connector',
+    fill: null,
+    stroke: partial.stroke ?? {
+      color: '#E6E6E6',
+      width: 2,
+      opacity: 1,
+      dash: null,
+      cap: 'butt',
+      join: 'miter',
+    },
+    from: partial.from ?? { point: { x: partial.x, y: partial.y } },
+    to: partial.to ?? { point: { x: partial.x, y: partial.y } },
+    arrow: partial.arrow ?? ('none' as ArrowHead),
+    ...partial,
+  } as ConnectorNode
 }

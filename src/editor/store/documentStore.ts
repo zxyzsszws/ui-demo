@@ -1,5 +1,6 @@
 import { produce } from 'immer'
 import { create } from 'zustand'
+import { connectorEndpoints } from '@/editor/model/connector'
 import { bboxOf, unionRects } from '@/editor/model/geometry'
 import { ROOT, type Doc, type NodeId, type Rect, type SceneNode } from '@/editor/model/types'
 
@@ -57,6 +58,32 @@ function syncGroupBounds(doc: Doc): void {
   for (const id of doc.childrenByParent[ROOT] ?? []) compute(id)
 }
 
+/**
+ * Keep each connector's box on the span of its derived endpoints, and drop any
+ * connector whose bound node has disappeared. Connector geometry is never
+ * authored directly, so this runs on every mutation like the group bounds do.
+ */
+function syncConnectorBounds(doc: Doc): void {
+  for (const node of Object.values(doc.nodes)) {
+    if (node.type !== 'connector') continue
+    const ends = connectorEndpoints(node.from, node.to, doc.nodes)
+    if (!ends) {
+      // A bound node is gone: the connector has nothing to attach to.
+      const parentKey = node.parentId ?? ROOT
+      const list = doc.childrenByParent[parentKey]
+      if (list) doc.childrenByParent[parentKey] = list.filter((id) => id !== node.id)
+      delete doc.nodes[node.id]
+      delete doc.childrenByParent[node.id]
+      continue
+    }
+    const [a, b] = ends
+    node.x = Math.min(a.x, b.x)
+    node.y = Math.min(a.y, b.y)
+    node.width = Math.abs(b.x - a.x)
+    node.height = Math.abs(b.y - a.y)
+  }
+}
+
 function collectDescendants(doc: Doc, id: NodeId, out: NodeId[]): void {
   const kids = doc.childrenByParent[id] ?? []
   for (const kid of kids) {
@@ -94,6 +121,7 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     const next = produce(get().doc, (draft) => {
       fn(draft)
       syncGroupBounds(draft)
+      syncConnectorBounds(draft)
     })
     if (next !== get().doc) set({ doc: next })
   },
@@ -172,6 +200,11 @@ export const useDocumentStore = create<DocumentState>()((set, get) => ({
     redoStack = []
     txDepth = 0
     txBase = null
-    set({ doc })
+    // A loaded document may carry stale derived geometry; settle it once.
+    const settled = produce(doc, (draft) => {
+      syncGroupBounds(draft)
+      syncConnectorBounds(draft)
+    })
+    set({ doc: settled })
   },
 }))

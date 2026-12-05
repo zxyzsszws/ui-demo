@@ -16,6 +16,10 @@ import {
   nodeGeometrySvg,
   scaleNodeExtras,
 } from './nodeKinds'
+import { emptyDoc } from './types'
+
+/** Geometry for the kinds under test only needs their own node, not the document. */
+const ctx = { doc: emptyDoc() }
 
 beforeEach(() => {
   resetIdCounter()
@@ -23,7 +27,7 @@ beforeEach(() => {
 
 describe('node kind registry', () => {
   it('defines every leaf type, so a new kind cannot be added without an entry', () => {
-    expect([...LEAF_TYPES].sort()).toEqual(['ellipse', 'line', 'path', 'rect', 'text'])
+    expect([...LEAF_TYPES].sort()).toEqual(['connector', 'ellipse', 'line', 'path', 'rect', 'text'])
     for (const type of LEAF_TYPES) {
       expect(NODE_KINDS[type], `missing definition for ${type}`).toBeDefined()
       expect(NODE_KINDS[type].type).toBe(type)
@@ -31,7 +35,15 @@ describe('node kind registry', () => {
   })
 
   it('lists every node type, group included, for import validation', () => {
-    expect([...NODE_TYPES].sort()).toEqual(['ellipse', 'group', 'line', 'path', 'rect', 'text'])
+    expect([...NODE_TYPES].sort()).toEqual([
+      'connector',
+      'ellipse',
+      'group',
+      'line',
+      'path',
+      'rect',
+      'text',
+    ])
   })
 
   it('guards unknown type strings', () => {
@@ -54,13 +66,14 @@ describe('node kind registry', () => {
     expect(createNode('line', { x: 0, y: 0 }).type).toBe('line')
     expect(createNode('path', { x: 0, y: 0 }).type).toBe('path')
     expect(createNode('text', { x: 0, y: 0 }).type).toBe('text')
+    expect(createNode('connector', { x: 0, y: 0 }).type).toBe('connector')
   })
 
   it('builds geometry attributes in world coordinates for every kind', () => {
     const at = { id: 'n', x: 100, y: 200, width: 50, height: 40 }
-    expect(nodeGeometrySvg(createRect(at))).toContain('x="100" y="200" width="50" height="40"')
-    expect(nodeGeometrySvg(createEllipse(at))).toContain('cx="125" cy="220" rx="25" ry="20"')
-    expect(nodeGeometrySvg(createLine({ ...at, points: [0, 0, 50, 40] }))).toContain(
+    expect(nodeGeometrySvg(createRect(at), ctx)).toContain('x="100" y="200" width="50" height="40"')
+    expect(nodeGeometrySvg(createEllipse(at), ctx)).toContain('cx="125" cy="220" rx="25" ry="20"')
+    expect(nodeGeometrySvg(createLine({ ...at, points: [0, 0, 50, 40] }), ctx)).toContain(
       'x1="100" y1="200" x2="150" y2="240"',
     )
     expect(
@@ -72,9 +85,10 @@ describe('node kind registry', () => {
             { x: 50, y: 40, handleIn: null, handleOut: null },
           ],
         }),
+        ctx,
       ),
     ).toContain('d="M 100 200 L 150 240"')
-    expect(nodeGeometrySvg(createText({ ...at, text: 'Hi' }))).toContain('font-size="16"')
+    expect(nodeGeometrySvg(createText({ ...at, text: 'Hi' }), ctx)).toContain('font-size="16"')
   })
 
   it('names the element and any content each kind draws as', () => {
