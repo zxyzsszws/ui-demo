@@ -157,8 +157,58 @@ describe('connector tool through the canvas', () => {
       y: 150,
     })
   })
+
+  it('binds an end released while pointer capture retargets the event to the svg', () => {
+    const svg = mount()
+    const a = nodeEl('a')
+    const b = nodeEl('b')
+    // A real browser retargets every event after the press to the capturing
+    // svg, so the event target says nothing about what is under the pointer.
+    // The canvas has to ask the document what sits at the point instead.
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: (x: number): Element[] => (x < 300 ? [a] : x >= 400 ? [b] : []),
+    })
+    pointer(a, 'pointerdown', 195, 125)
+    pointer(svg, 'pointermove', 300, 125)
+    pointer(svg, 'pointerup', 405, 125)
+
+    const [connector] = connectors()
+    expect(connector!.from).toEqual({ nodeId: 'a', side: 'right', x: 200, y: 125 })
+    expect(connector!.to).toEqual({ nodeId: 'b', side: 'left', x: 400, y: 125 })
+  })
+
+  it('shows only the two end handles for a selected connector, never a box', () => {
+    mount()
+    pointer(nodeEl('a'), 'pointerdown', 195, 125)
+    pointer(nodeEl('b'), 'pointerup', 405, 125)
+    const [connector] = connectors()
+    expect(useSelectionStore.getState().selectedIds).toEqual([connector!.id])
+    expect(document.querySelectorAll('[data-selected]')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-connector-end]')).toHaveLength(2)
+  })
+
+  it('draws a curved connector as a path that leaves and enters the shapes', () => {
+    mount()
+    pointer(nodeEl('a'), 'pointerdown', 195, 125)
+    pointer(nodeEl('b'), 'pointerup', 405, 125)
+    const [connector] = connectors()
+    act(() => {
+      useDocumentStore.getState().mutate((draft) => {
+        const n = draft.nodes[connector!.id]
+        if (n?.type === 'connector') n.curve = 'curved'
+      })
+    })
+    const paths = nodeEl(connector!.id).querySelectorAll('path')
+    expect(paths.length).toBeGreaterThan(0)
+    // Both ends are bound, so the curve is pulled out of the right and left edges.
+    expect(paths[0]!.getAttribute('d')).toBe('M 0 0 C 80 0 120 0 200 0')
+  })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  // jsdom has no layout, so the canvas falls back to the event target unless a
+  // test installs a stand-in for elementsFromPoint.
+  delete (document as { elementsFromPoint?: unknown }).elementsFromPoint
 })

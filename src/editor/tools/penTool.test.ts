@@ -34,6 +34,37 @@ beforeEach(() => {
 })
 
 describe('makePenTool', () => {
+  it('shows a guide line from the last anchor to the pointer between clicks', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(0, 0))
+    tool.onPointerUp(at(0, 0))
+    tool.onPointerMove(at(60, 40))
+    expect(useUIStore.getState().penPreview).toEqual({ from: { x: 0, y: 0 }, to: { x: 60, y: 40 } })
+
+    // The next anchor becomes the guide line's new start.
+    tool.onPointerDown(at(60, 40))
+    tool.onPointerUp(at(60, 40))
+    expect(useUIStore.getState().penPreview).toEqual({ from: { x: 60, y: 40 }, to: { x: 60, y: 40 } })
+    tool.onPointerMove(at(60, 90))
+    expect(useUIStore.getState().penPreview).toEqual({ from: { x: 60, y: 40 }, to: { x: 60, y: 90 } })
+  })
+
+  it('hides the guide line while a handle is being pulled and when the path finishes', () => {
+    const tool = makePenTool()
+    tool.onPointerDown(at(0, 0))
+    tool.onPointerUp(at(0, 0))
+    tool.onPointerMove(at(30, 0))
+    expect(useUIStore.getState().penPreview).not.toBeNull()
+
+    tool.onPointerDown(at(60, 0))
+    tool.onPointerMove(at(90, 0))
+    expect(useUIStore.getState().penPreview).toBeNull()
+
+    tool.onPointerUp(at(90, 0))
+    tool.onKeyDown?.(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(useUIStore.getState().penPreview).toBeNull()
+  })
+
   it('clicks add corner points to one path', () => {
     const tool = makePenTool()
     tool.onPointerDown(at(0, 0))

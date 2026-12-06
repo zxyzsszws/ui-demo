@@ -1,16 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isContainer, isLabelable } from '@/editor/kinds'
 import { screenToWorld, zoomAt } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { makeConnectorTool } from '@/editor/tools/connectorTool'
-import { makeHandTool } from '@/editor/tools/handTool'
 import { makeSelectTool } from '@/editor/tools/selectTool'
 import { makePenTool } from '@/editor/tools/penTool'
 import { makeShapeTool } from '@/editor/tools/shapeTool'
 import { makeTextTool } from '@/editor/tools/textTool'
-import { getTool, registerTool, useActiveTool, type Tool } from '@/editor/tools/toolRegistry'
+import { registerTool, useActiveTool } from '@/editor/tools/toolRegistry'
 import type { HandleId } from '@/editor/model/transform'
 import { GroupNodeView, ShapeNode } from './ShapeNode'
 import { ConnectorOverlay } from './ConnectorOverlay'
@@ -45,6 +44,26 @@ function hitIdFrom(target: EventTarget | null): string | null {
   return el?.getAttribute('data-node-id') ?? null
 }
 
+/**
+ * The node under a client point.
+ *
+ * While a drag is in progress the canvas holds pointer capture, so every later
+ * event is retargeted to the <svg> and `e.target` says nothing about what is
+ * under the pointer. Asking the document for the elements at the point keeps
+ * hit testing honest during a drag (which is what lets a connector end land on
+ * a shape). Environments without layout fall back to the event target.
+ */
+function hitIdAt(clientX: number, clientY: number, target: EventTarget | null): string | null {
+  if (typeof document.elementsFromPoint === 'function') {
+    for (const el of document.elementsFromPoint(clientX, clientY)) {
+      const id = hitIdFrom(el)
+      if (id) return id
+    }
+    return null
+  }
+  return hitIdFrom(target)
+}
+
 /** Preview of the shape being created; lives only in the ui store, never in the document. */
 function DraftPreview() {
   const draft = useUIStore((s) => s.draft)
@@ -70,18 +89,6 @@ function DraftPreview() {
       />
     )
   }
-  if (draft.kind === 'line') {
-    return (
-      <line
-        {...common}
-        fill="none"
-        x1={n(rect.x)}
-        y1={n(rect.y)}
-        x2={n(rect.x + rect.width)}
-        y2={n(rect.y + rect.height)}
-      />
-    )
-  }
   if (draft.kind === 'connector' && draft.points) {
     const [from, to] = draft.points
     return <line {...common} fill="none" x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
@@ -89,16 +96,36 @@ function DraftPreview() {
   return <rect {...common} x={n(rect.x)} y={n(rect.y)} width={n(rect.width)} height={n(rect.height)} />
 }
 
+/** The pen's rubber-band guide line from the last anchor to the pointer. */
+function PenPreview() {
+  const preview = useUIStore((s) => s.penPreview)
+  const zoom = useUIStore((s) => s.viewport.zoom)
+  if (!preview) return null
+  const { from, to } = preview
+  return (
+    <g data-pen-preview>
+      <line
+        x1={n(from.x)}
+        y1={n(from.y)}
+        x2={n(to.x)}
+        y2={n(to.y)}
+        stroke="var(--accent)"
+        strokeWidth={n(1 / zoom)}
+        strokeDasharray={`${n(4 / zoom)} ${n(3 / zoom)}`}
+      />
+      <circle cx={n(to.x)} cy={n(to.y)} r={n(3 / zoom)} fill="var(--accent)" />
+    </g>
+  )
+}
+
 // The select tool is always available; other tools register themselves in their own modules.
 registerTool('select', makeSelectTool)
 registerTool({
   rect: () => makeShapeTool('rect'),
   ellipse: () => makeShapeTool('ellipse'),
-  line: () => makeShapeTool('line'),
   text: () => makeTextTool(),
   pen: () => makePenTool(),
   connector: () => makeConnectorTool(),
-  hand: () => makeHandTool(),
 })
 
 /**
@@ -112,13 +139,13 @@ registerTool({
 export function Canvas() {
   const doc = useDocumentStore((s) => s.doc)
   const viewport = useUIStore((s) => s.viewport)
+  const spaceHeld = useUIStore((s) => s.spaceHeld)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const hostRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const tool = useActiveTool()
-  const hand = useMemo(() => getTool('hand'), [])
-  /** The tool owning the pointer gesture in progress: the active one, or the hand for a middle-button pan. */
-  const gesture = useRef<Tool | null>(null)
+  /** The pointer drag that pans the viewport (Space or middle button), with its last screen position. */
+  const pan = useRef<{ pointerId: number; last: { x: number; y: number } } | null>(null)
   const [panning, setPanning] = useState(false)
 
   // jsdom has no layout: getBoundingClientRect returns zeros and ResizeObserver
@@ -175,10 +202,16 @@ export function Canvas() {
       alt: e.altKey,
       meta: e.metaKey || e.ctrlKey,
       pointerId: e.pointerId,
-      hitId: hitIdFrom(e.target),
+      hitId: hitIdAt(e.clientX, e.clientY, e.target),
       handleId: handleIdFrom(e.target),
       endId: endIdFrom(e.target),
     }
+  }
+
+  /** Move the viewport by a screen-space delta; nothing is clamped, the board is endless. */
+  const panBy = (dx: number, dy: number): void => {
+    const { viewport: v, setViewport } = useUIStore.getState()
+    setViewport({ ...v, tx: v.tx + dx, ty: v.ty + dy })
   }
 
   const visible = useVisibleNodeSet(doc, viewport, size)
@@ -194,34 +227,52 @@ export function Canvas() {
         aria-label="画布"
         width={size.width}
         height={size.height}
-        style={{ cursor: panning ? 'grabbing' : (tool?.cursor ?? 'default') }}
+        style={{ cursor: panning ? 'grabbing' : spaceHeld ? 'grab' : (tool?.cursor ?? 'default') }}
         onPointerDown={(e) => {
-          // The middle button pans for the length of this drag, whatever tool is active.
-          const middlePan = e.button === 1 && hand !== null
-          if (middlePan) {
+          // Space or the middle button pans for the length of this drag, whatever tool is active.
+          if (e.button === 1 || (spaceHeld && e.button === 0)) {
             e.preventDefault()
+            const rect = e.currentTarget.getBoundingClientRect()
+            pan.current = { pointerId: e.pointerId, last: { x: e.clientX - rect.left, y: e.clientY - rect.top } }
             setPanning(true)
+            e.currentTarget.setPointerCapture?.(e.pointerId)
+            return
           }
-          const owner = middlePan ? hand : tool
-          gesture.current = owner
           // Keep later pointer events flowing to the canvas even when the
           // pointer leaves it, so a drag is not lost halfway.
           e.currentTarget.setPointerCapture?.(e.pointerId)
-          owner?.onPointerDown(toWorldEvent(e))
+          tool?.onPointerDown(toWorldEvent(e))
         }}
-        onPointerMove={(e) => (gesture.current ?? tool)?.onPointerMove(toWorldEvent(e))}
+        onPointerMove={(e) => {
+          const drag = pan.current
+          if (drag && e.pointerId === drag.pointerId) {
+            const rect = e.currentTarget.getBoundingClientRect()
+            const now = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+            panBy(now.x - drag.last.x, now.y - drag.last.y)
+            drag.last = now
+            return
+          }
+          tool?.onPointerMove(toWorldEvent(e))
+        }}
         onPointerUp={(e) => {
-          ;(gesture.current ?? tool)?.onPointerUp(toWorldEvent(e))
-          gesture.current = null
-          setPanning(false)
+          if (pan.current) {
+            pan.current = null
+            setPanning(false)
+            return
+          }
+          tool?.onPointerUp(toWorldEvent(e))
         }}
         onPointerCancel={(e) => {
-          ;(gesture.current ?? tool)?.onPointerUp(toWorldEvent(e))
-          gesture.current = null
-          setPanning(false)
+          if (pan.current) {
+            pan.current = null
+            setPanning(false)
+            return
+          }
+          tool?.onPointerUp(toWorldEvent(e))
         }}
+        onPointerLeave={() => useUIStore.getState().setPenPreview(null)}
         onDoubleClick={(e) => {
-          const id = hitIdFrom(e.target)
+          const id = hitIdAt(e.clientX, e.clientY, e.target)
           const node = id ? doc.nodes[id] : undefined
           if (node?.type === 'text') {
             // Double-click a text node to edit it in place.
@@ -257,6 +308,7 @@ export function Canvas() {
           <g data-layer="overlay" pointerEvents="none">
             <SelectionOverlay />
             <DraftPreview />
+            <PenPreview />
             <Guides />
             <PathEditOverlay />
             <ConnectorOverlay />

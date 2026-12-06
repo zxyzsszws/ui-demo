@@ -6,7 +6,10 @@ import { useUIStore } from '@/editor/store/uiStore'
 const n = (v: number): string => String(Math.round(v * 1000) / 1000)
 
 /** Handle edge length in screen pixels; divided by zoom to stay constant on screen. */
-const HANDLE_PX = 8
+const HANDLE_PX = 10
+
+/** Invisible grab area around each end handle, in screen pixels. */
+const GRAB_PX = 24
 
 /**
  * Connector decoration, drawn in world space inside the overlay layer.
@@ -55,20 +58,29 @@ export function ConnectorOverlay() {
       {connector &&
         (['from', 'to'] as const).map((which) => {
           const p = endPosition(connector[which])
+          const grab = GRAB_PX / zoom
           return (
-            <rect
-              key={which}
-              data-connector-end={which}
-              x={n(p.x - size / 2)}
-              y={n(p.y - size / 2)}
-              width={n(size)}
-              height={n(size)}
-              fill="var(--bg-panel)"
-              stroke="var(--selection)"
-              strokeWidth={hairline}
-              pointerEvents="all"
-              style={{ cursor: 'move' }}
-            />
+            <g key={which} data-connector-end={which} style={{ cursor: 'move' }}>
+              {/* The visible square is small; the grab area around it is not. */}
+              <rect
+                x={n(p.x - grab / 2)}
+                y={n(p.y - grab / 2)}
+                width={n(grab)}
+                height={n(grab)}
+                fill="transparent"
+                pointerEvents="all"
+              />
+              <rect
+                x={n(p.x - size / 2)}
+                y={n(p.y - size / 2)}
+                width={n(size)}
+                height={n(size)}
+                fill="var(--bg-panel)"
+                stroke="var(--selection)"
+                strokeWidth={hairline}
+                pointerEvents="none"
+              />
+            </g>
           )
         })}
     </g>

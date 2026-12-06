@@ -109,11 +109,15 @@ export interface ConnectorEnd {
 
 export type ConnectorArrow = 'none' | 'end' | 'both'
 
+/** How the line between the two ends is drawn. */
+export type ConnectorCurve = 'straight' | 'curved'
+
 export interface ConnectorNode extends BaseNode {
   type: 'connector'
   from: ConnectorEnd
   to: ConnectorEnd
   arrow: ConnectorArrow
+  curve: ConnectorCurve
 }
 
 export type SceneNode =

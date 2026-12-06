@@ -93,6 +93,20 @@ describe('shape labels through the canvas', () => {
     expect(labelOf('a')).toEqual({ text: '新', fontSize: 14, color: null })
   })
 
+  it('opens the editor when the double-click is retargeted to the svg by pointer capture', () => {
+    const svg = mount()
+    // In a real browser the press before the double-click captures the
+    // pointer, so the dblclick event arrives with the svg as its target. The
+    // shape still has to be found from the point.
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: (): Element[] => [nodeEl('a')],
+    })
+    fireEvent.doubleClick(svg, { clientX: 10, clientY: 10 })
+    expect(useUIStore.getState().editingTextId).toBe('a')
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint
+  })
+
   it('keeps one undo step for a whole editing session', () => {
     mount()
     fireEvent.doubleClick(nodeEl('a'))

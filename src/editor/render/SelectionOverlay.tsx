@@ -19,7 +19,10 @@ export function SelectionOverlay() {
   const marquee = useUIStore((s) => s.marquee)
   const zoom = useUIStore((s) => s.viewport.zoom)
 
-  const nodes = selectedIds.map((id) => doc.nodes[id]).filter((node) => node !== undefined)
+  const selected = selectedIds.map((id) => doc.nodes[id]).filter((node) => node !== undefined)
+  // A connector is drawn by its two ends, not by a box around them: only the
+  // end handles say anything about where it can be changed.
+  const nodes = selected.filter((node) => node.type !== 'connector')
   const boxes = nodes.map(bboxOf)
   const multi = nodes.length >= 2 ? unionRects(boxes) : null
   const hairline = n(1 / zoom)
