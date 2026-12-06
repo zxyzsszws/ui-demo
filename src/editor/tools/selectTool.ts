@@ -1,3 +1,4 @@
+import { bindEnd, freeEnd, isBindable } from '@/editor/model/connector'
 import { normalizeRect } from '@/editor/model/geometry'
 import { marqueeSelect, resolveSelectionTarget } from '@/editor/model/hit'
 import type { HandleId } from '@/editor/model/transform'
@@ -21,7 +22,15 @@ function travel(from: Vec2, to: Vec2): number {
   return Math.hypot(to.x - from.x, to.y - from.y)
 }
 
-type Mode = 'none' | 'pending-marquee' | 'marquee' | 'pending-move' | 'pending-transform' | 'transform'
+type Mode =
+  | 'none'
+  | 'pending-marquee'
+  | 'marquee'
+  | 'pending-move'
+  | 'pending-transform'
+  | 'transform'
+  | 'pending-end'
+  | 'end'
 
 /**
  * Selection and transformation by pointer.
@@ -30,6 +39,7 @@ type Mode = 'none' | 'pending-marquee' | 'marquee' | 'pending-move' | 'pending-t
  *   child inside an entered group); Shift toggles it instead. Dragging past
  *   the threshold moves the selection.
  * - Press on a transform handle resizes or rotates the selection.
+ * - Press on a connector end handle and drag to re-bind that end.
  * - Press on empty space clears the selection (Shift keeps it) and, once the
  *   pointer travels past the drag threshold, starts a marquee. Releasing a
  *   marquee selects what it covers, replacing or (Shift) adding.
@@ -46,6 +56,9 @@ export function makeSelectTool(): Tool {
   let base: NodeId[] = []
   let pressedTarget: NodeId | null = null
   let pressedHandle: HandleId | null = null
+  let pressedEnd: 'from' | 'to' | null = null
+  let endNodeId: NodeId | null = null
+  let endTxOpen = false
   let shiftToggleOff = false
   let session: TransformSession | null = null
 
@@ -54,12 +67,32 @@ export function makeSelectTool(): Tool {
       endTransform()
       session = null
     }
+    if (endTxOpen) {
+      useDocumentStore.getState().end()
+      endTxOpen = false
+    }
     mode = 'none'
     pointerId = -1
     pressedTarget = null
     pressedHandle = null
+    pressedEnd = null
+    endNodeId = null
     shiftToggleOff = false
     useUIStore.getState().setMarquee(null)
+  }
+
+  /** Write the dragged connector end: floating at `at`, or bound to `target`. */
+  const writeEnd = (at: Vec2, target: NodeId | null): void => {
+    if (!endNodeId || !pressedEnd) return
+    const doc = useDocumentStore.getState().doc
+    const node = doc.nodes[endNodeId]
+    const bindTo = target ? doc.nodes[target] : undefined
+    const end = isBindable(bindTo) ? bindEnd(bindTo, at) : freeEnd(at)
+    if (!node || node.type !== 'connector') return
+    useDocumentStore.getState().mutate((draft) => {
+      const n = draft.nodes[endNodeId!]
+      if (n?.type === 'connector') n[pressedEnd!] = end
+    })
   }
 
   return {
@@ -80,6 +113,17 @@ export function makeSelectTool(): Tool {
         return
       }
 
+      if (e.endId && selection.selectedIds.length === 1) {
+        // Dragging one end of the selected connector re-binds that end.
+        const node = doc.nodes[selection.selectedIds[0]!]
+        if (node?.type === 'connector') {
+          pressedEnd = e.endId
+          endNodeId = node.id
+          mode = 'pending-end'
+          return
+        }
+      }
+
       if (e.hitId) {
         const target = resolveSelectionTarget(e.hitId, doc, selection.enteredGroupId)
         pressedTarget = target
@@ -94,8 +138,15 @@ export function makeSelectTool(): Tool {
         } else if (!target || !selection.selectedIds.includes(target)) {
           selection.select(target ? [target] : [])
         }
-        mode = target ? 'pending-move' : 'none'
-        if (!target) pointerId = -1
+        // A connector is selected but never moved: its ends follow the shapes
+        // it joins, and only its end handles change anything.
+        const connectorOnly =
+          target !== null &&
+          doc.nodes[target]?.type === 'connector' &&
+          selection.selectedIds.length === 1 &&
+          selection.selectedIds[0] === target
+        mode = target && !connectorOnly ? 'pending-move' : 'none'
+        if (!target || connectorOnly) pointerId = -1
         return
       }
 
@@ -129,8 +180,18 @@ export function makeSelectTool(): Tool {
           return
         }
         mode = 'transform'
+      } else if (mode === 'pending-end') {
+        if (!past) return
+        useDocumentStore.getState().begin('调整连线')
+        endTxOpen = true
+        mode = 'end'
       }
 
+      if (mode === 'end') {
+        // The end floats under the pointer until the release binds it.
+        writeEnd(e.world, null)
+        return
+      }
       if (mode === 'marquee') {
         useUIStore.getState().setMarquee(normalizeRect(startWorld, e.world))
         return
@@ -144,6 +205,7 @@ export function makeSelectTool(): Tool {
       if (mode === 'none' || e.pointerId !== pointerId) return
       const wasMarquee = mode === 'marquee'
       const wasPendingMove = mode === 'pending-move'
+      const wasEnd = mode === 'end'
       const doc = useDocumentStore.getState().doc
 
       if (wasMarquee) {
@@ -152,6 +214,9 @@ export function makeSelectTool(): Tool {
         // An additive marquee unions with the existing selection; a node already selected stays in once.
         const merged = additive ? [...new Set([...base, ...hits])] : hits
         useSelectionStore.getState().select(merged)
+      } else if (wasEnd) {
+        // Released over a shape: that end binds to its nearest edge.
+        writeEnd(e.world, e.hitId)
       } else if (wasPendingMove && shiftToggleOff && pressedTarget) {
         // A shift-click (no drag) on an already-selected shape toggles it off.
         useSelectionStore.getState().toggle(pressedTarget)

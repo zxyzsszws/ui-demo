@@ -1,3 +1,4 @@
+import { isNodeType, validateNodeData } from '@/editor/kinds'
 import { ROOT, type Doc, type SceneNode } from '@/editor/model/types'
 
 const BAD_FORMAT = '文件格式不正确'
@@ -7,8 +8,6 @@ export function exportJson(doc: Doc): string {
   return JSON.stringify({ version: 1, doc }, null, 2)
 }
 
-const NODE_TYPES = new Set(['rect', 'ellipse', 'line', 'path', 'text', 'group'])
-
 function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
@@ -17,20 +16,36 @@ function isFiniteNumber(v: unknown): v is number {
 function validNode(n: unknown): n is SceneNode {
   if (typeof n !== 'object' || n === null) return false
   const o = n as Record<string, unknown>
+  if (
+    typeof o.id !== 'string' ||
+    typeof o.type !== 'string' ||
+    !isNodeType(o.type) ||
+    typeof o.name !== 'string' ||
+    !(o.parentId === null || typeof o.parentId === 'string') ||
+    !isFiniteNumber(o.x) ||
+    !isFiniteNumber(o.y) ||
+    !isFiniteNumber(o.width) ||
+    !isFiniteNumber(o.height) ||
+    !isFiniteNumber(o.rotation) ||
+    !isFiniteNumber(o.opacity) ||
+    typeof o.visible !== 'boolean' ||
+    typeof o.locked !== 'boolean'
+  ) {
+    return false
+  }
+  // Kinds with fields of their own declare the extra checks.
+  return validateNodeData(o.type, o) && validLabel(o.label)
+}
+
+/** The optional text inside a shape: absent, or an object with usable fields. */
+function validLabel(v: unknown): boolean {
+  if (v === undefined || v === null) return true
+  if (typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
   return (
-    typeof o.id === 'string' &&
-    typeof o.type === 'string' &&
-    NODE_TYPES.has(o.type) &&
-    typeof o.name === 'string' &&
-    (o.parentId === null || typeof o.parentId === 'string') &&
-    isFiniteNumber(o.x) &&
-    isFiniteNumber(o.y) &&
-    isFiniteNumber(o.width) &&
-    isFiniteNumber(o.height) &&
-    isFiniteNumber(o.rotation) &&
-    isFiniteNumber(o.opacity) &&
-    typeof o.visible === 'boolean' &&
-    typeof o.locked === 'boolean'
+    typeof o.text === 'string' &&
+    isFiniteNumber(o.fontSize) &&
+    (o.color === null || typeof o.color === 'string')
   )
 }
 

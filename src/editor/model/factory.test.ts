@@ -5,8 +5,8 @@ import {
   createPath,
   createRect,
   createText,
-  resetIdCounter,
 } from './factory'
+import { resetIdCounter } from './ids'
 
 beforeEach(() => {
   resetIdCounter()

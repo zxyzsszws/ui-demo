@@ -46,12 +46,20 @@ describe('pruneStores', () => {
     expect(useUIStore.getState().pathEditingId).toBe('p1')
   })
 
-  it('clears text editing when the target is no longer text', () => {
+  it('clears text editing when the target can hold no text', () => {
+    const doc = emptyDoc()
+    doc.nodes.g1 = createGroup({ x: 0, y: 0, id: 'g1' })
+    useUIStore.setState({ editingTextId: 'g1' })
+    pruneStores(doc)
+    expect(useUIStore.getState().editingTextId).toBeNull()
+  })
+
+  it('keeps label editing while the shape exists', () => {
     const doc = emptyDoc()
     doc.nodes.t1 = createRect({ x: 0, y: 0, id: 't1' })
     useUIStore.setState({ editingTextId: 't1' })
     pruneStores(doc)
-    expect(useUIStore.getState().editingTextId).toBeNull()
+    expect(useUIStore.getState().editingTextId).toBe('t1')
   })
 
   it('keeps text editing while the text node exists', () => {

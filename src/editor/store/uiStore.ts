@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import type { Guide } from '@/editor/model/snap'
-import type { NodeId, NodeType, Rect } from '@/editor/model/types'
+import type { NodeId, NodeType, Rect, Vec2 } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
-export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'hand'
+export type ToolKind = 'select' | 'rect' | 'ellipse' | 'line' | 'pen' | 'text' | 'connector' | 'hand'
 
 export interface UIState {
   viewport: Viewport
@@ -14,7 +14,7 @@ export interface UIState {
   /** Marquee rectangle in world space while a selection drag is in progress. */
   marquee: Rect | null
   /** Shape preview while a creation drag is in progress; never enters the document. */
-  draft: { kind: NodeType; rect: Rect } | null
+  draft: { kind: NodeType; rect: Rect; points?: [Vec2, Vec2] } | null
   /** Smart guide lines shown while a move drag snaps. */
   guides: Guide[]
   setViewport: (v: Viewport) => void
@@ -23,7 +23,7 @@ export interface UIState {
   setPathEditing: (id: NodeId | null) => void
   setAnchorSelection: (idx: number[]) => void
   setMarquee: (r: Rect | null) => void
-  setDraft: (d: { kind: NodeType; rect: Rect } | null) => void
+  setDraft: (d: { kind: NodeType; rect: Rect; points?: [Vec2, Vec2] } | null) => void
   setGuides: (g: Guide[]) => void
 }
 

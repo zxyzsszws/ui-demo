@@ -1,3 +1,4 @@
+import { isLabelable } from '@/editor/kinds'
 import type { Doc } from '@/editor/model/types'
 import { useSelectionStore } from './selectionStore'
 import { useUIStore } from './uiStore'
@@ -13,7 +14,9 @@ export function pruneStores(doc: Doc): void {
     anchorSelection?: number[]
   } = {}
 
-  if (ui.editingTextId && doc.nodes[ui.editingTextId]?.type !== 'text') {
+  // Text editing targets either a text node or the label inside a shape.
+  const edited = ui.editingTextId ? doc.nodes[ui.editingTextId] : undefined
+  if (ui.editingTextId && edited?.type !== 'text' && !(edited && isLabelable(edited))) {
     patch.editingTextId = null
   }
 

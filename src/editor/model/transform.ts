@@ -1,3 +1,4 @@
+import { scaleNodeExtras } from '@/editor/kinds'
 import { rotatePoint } from './geometry'
 import type { NodeId, Rect, SceneNode, Vec2 } from './types'
 
@@ -16,9 +17,12 @@ const MIN_SIZE = 1
  * Which handles the selection offers. Side handles do non-uniform scaling,
  * which shears rotated nodes and cannot be expressed for groups or mixed
  * selections, so those keep only the four corners (uniform) plus rotation.
+ * A connector's geometry is derived from the nodes it joins, so it offers
+ * no handles at all: only its two ends can be dragged.
  */
 export function availableHandles(selection: SceneNode[]): HandleId[] {
   if (selection.length === 0) return []
+  if (selection.some((n) => n.type === 'connector')) return []
   const uniformOnly =
     selection.length > 1 ||
     selection.some((n) => n.rotation !== 0 || n.type === 'group')
@@ -43,7 +47,7 @@ function edgesOf(handle: HandleId): { left: boolean; right: boolean; top: boolea
 
 type Patch = Partial<SceneNode> & Record<string, unknown>
 
-/** Scale the visual extras (stroke, dash, radius, font) by the resize factors. */
+/** Scale the visual extras: the stroke, plus whatever the node's kind declares. */
 function scaleExtras(node: SceneNode, patch: Patch, sx: number, sy: number): void {
   const s = Math.max(sx, sy)
   if (node.stroke) {
@@ -53,8 +57,7 @@ function scaleExtras(node: SceneNode, patch: Patch, sx: number, sy: number): voi
       dash: node.stroke.dash ? node.stroke.dash.map((d) => d * s) : null,
     }
   }
-  if (node.type === 'rect') patch.cornerRadius = node.cornerRadius * s
-  if (node.type === 'text') patch.fontSize = node.fontSize * s
+  scaleNodeExtras(node, patch, s)
 }
 
 /**
@@ -135,7 +138,8 @@ export function applyResize(
 
   const out = new Map<NodeId, Patch>()
   for (const node of nodes) {
-    if (node.type === 'group') continue // bounds are derived from children
+    // Group bounds derive from children; connector ends derive from their nodes.
+    if (node.type === 'group' || node.type === 'connector') continue
     const patch: Patch = {
       x: left + (node.x - box.x) * sx,
       y: top + (node.y - box.y) * sy,
@@ -168,7 +172,7 @@ export function applyRotate(
   opts: { shift: boolean },
 ): Map<NodeId, Patch> {
   const out = new Map<NodeId, Patch>()
-  const leaves = nodes.filter((n) => n.type !== 'group')
+  const leaves = nodes.filter((n) => n.type !== 'group' && n.type !== 'connector')
   const single = nodes.length === 1 && leaves.length === 1
 
   for (const node of leaves) {
@@ -202,7 +206,8 @@ export function applyMove(
   const dy = delta.y + (opts.snap?.y ?? 0)
   const out = new Map<NodeId, Patch>()
   for (const node of nodes) {
-    if (node.type === 'group') continue
+    // Group bounds derive from children; connector ends derive from their nodes.
+    if (node.type === 'group' || node.type === 'connector') continue
     out.set(node.id, { x: node.x + dx, y: node.y + dy })
   }
   return out

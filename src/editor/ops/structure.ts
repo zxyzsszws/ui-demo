@@ -1,4 +1,5 @@
-import { createGroup, newId } from '@/editor/model/factory'
+import { createGroup } from '@/editor/model/factory'
+import { newId } from '@/editor/model/ids'
 import { ROOT, type Doc, type NodeId, type SceneNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
@@ -192,6 +193,8 @@ export function duplicateNodes(ids: NodeId[]): NodeId[] {
   if (wanted.length === 0) return []
   const copies: NodeId[] = []
   transaction('复制', (draft) => {
+    /** New id of every cloned node, so a cloned connector can re-bind to its clones. */
+    const remap = new Map<NodeId, NodeId>()
     const cloneTree = (srcId: NodeId, newParent: NodeId | null, offset: boolean): NodeId => {
       const src = draft.nodes[srcId]!
       const id = newId()
@@ -203,6 +206,7 @@ export function duplicateNodes(ids: NodeId[]): NodeId[] {
         y: src.y + (offset ? 10 : 0),
       }
       draft.nodes[id] = copy
+      remap.set(srcId, id)
       const kids = draft.childrenByParent[srcId] ?? []
       if (kids.length > 0) {
         draft.childrenByParent[id] = kids.map((kid) => cloneTree(kid, id, offset))
@@ -227,6 +231,16 @@ export function duplicateNodes(ids: NodeId[]): NodeId[] {
       const at = list.indexOf(srcId)
       draft.childrenByParent[key] = [...list.slice(0, at + 1), id, ...list.slice(at + 1)]
       copies.push(id)
+    }
+    // A connector copied together with the nodes it joins follows the copies;
+    // one copied on its own keeps pointing at the originals.
+    for (const id of remap.values()) {
+      const copy = draft.nodes[id]
+      if (copy?.type !== 'connector') continue
+      for (const end of [copy.from, copy.to]) {
+        const target = end.nodeId ? remap.get(end.nodeId) : undefined
+        if (target) end.nodeId = target
+      }
     }
   })
   useSelectionStore.getState().select(copies)

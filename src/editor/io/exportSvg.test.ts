@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createEllipse, createGroup, createLine, createPath, createRect, createText } from '@/editor/model/factory'
+import { freeEnd } from '@/editor/model/connector'
+import { createConnector, createEllipse, createGroup, createLine, createPath, createRect, createText } from '@/editor/model/factory'
 import { ROOT, emptyDoc, type Doc, type SceneNode } from '@/editor/model/types'
 import { buildSvg } from './exportSvg'
 
@@ -160,5 +161,60 @@ describe('buildSvg', () => {
     const svg = buildSvg(docWith([createRect({ id: 'a', x: 0, y: 0 })]))
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
     expect(svg.endsWith('</svg>')).toBe(true)
+  })
+
+  it('exports a connector as a line between its two endpoints', () => {
+    const doc = docWith([
+      createConnector({
+        id: 'c',
+        x: 0,
+        y: 0,
+        from: freeEnd({ x: 10, y: 20 }),
+        to: freeEnd({ x: 110, y: 60 }),
+      }),
+    ])
+    const svg = buildSvg(doc)
+    expect(svg).toContain('<line x1="10" y1="20" x2="110" y2="60"')
+    expect(svg).not.toContain('<polygon')
+  })
+
+  it('exports arrowheads at the ends the connector declares', () => {
+    const doc = docWith([
+      createConnector({
+        id: 'c',
+        x: 0,
+        y: 0,
+        from: freeEnd({ x: 0, y: 0 }),
+        to: freeEnd({ x: 100, y: 0 }),
+        arrow: 'both',
+      }),
+    ])
+    const svg = buildSvg(doc)
+    expect(svg.match(/<polygon/g)).toHaveLength(2)
+    expect(svg).not.toContain('pointer-events')
+  })
+
+  it('exports the label inside a shape, centred and rotated with it', () => {
+    const doc = docWith([
+      createRect({
+        id: 'a',
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 100,
+        label: { text: '标题', fontSize: 14, color: null },
+      }),
+    ])
+    const svg = buildSvg(doc)
+    expect(svg).toContain('text-anchor="middle"')
+    expect(svg).toContain('>标题</tspan>')
+    // The default fill is bright, so the label exports in black.
+    expect(svg).toContain('fill="#000000"')
+    expect(svg).not.toContain('pointer-events')
+  })
+
+  it('exports nothing extra for a shape without a label', () => {
+    const svg = buildSvg(docWith([createRect({ id: 'a', x: 0, y: 0 })]))
+    expect(svg).not.toContain('<text')
   })
 })

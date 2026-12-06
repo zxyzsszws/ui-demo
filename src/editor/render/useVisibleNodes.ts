@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { isContainer } from '@/editor/kinds'
 import { bboxOf, rectsIntersect } from '@/editor/model/geometry'
 import { ROOT, type Doc, type NodeId, type Rect } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
@@ -21,7 +22,7 @@ export function listVisibleIds(doc: Doc): NodeId[] {
       const node = doc.nodes[id]
       if (!node || !node.visible) continue
       out.push(id)
-      if (node.type === 'group') walk(id)
+      if (isContainer(node)) walk(id)
     }
   }
   walk(ROOT)
@@ -67,7 +68,7 @@ export function visibleNodeIds(
     const node = doc.nodes[id]
     if (!node) continue
     const inArea =
-      node.type === 'group' ? keep.has(id) : rectsIntersect(bboxOf(node), area)
+      isContainer(node) ? keep.has(id) : rectsIntersect(bboxOf(node), area)
     if (!inArea) continue
     keep.add(id)
     const parent = node.parentId

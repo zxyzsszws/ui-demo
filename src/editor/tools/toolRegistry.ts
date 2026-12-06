@@ -5,9 +5,9 @@ import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
 
 /**
  * A pointer event handed to a tool. Coordinates are already converted to
- * world space; `hitId` is the node under the pointer and `handleId` the
- * transform handle under it, both resolved by the canvas from the event
- * target before dispatch, so tools stay free of DOM types.
+ * world space; `hitId` is the node under the pointer, `handleId` the transform
+ * handle under it and `endId` the connector end under it, all resolved by the
+ * canvas from the event target before dispatch, so tools stay free of DOM types.
  */
 export interface WorldEvent {
   world: Vec2
@@ -18,6 +18,8 @@ export interface WorldEvent {
   pointerId: number
   hitId: NodeId | null
   handleId?: HandleId | null
+  /** Which end of a connector the pointer pressed, when it pressed one. */
+  endId?: 'from' | 'to' | null
 }
 
 /** Minimum pointer travel, in screen pixels, before a press counts as a drag. */

@@ -1,6 +1,6 @@
 export type NodeId = string
 
-export type NodeType = 'rect' | 'ellipse' | 'line' | 'path' | 'text' | 'group'
+export type NodeType = 'rect' | 'ellipse' | 'line' | 'path' | 'text' | 'group' | 'connector'
 
 export const ROOT = 'root'
 export type ParentId = NodeId | typeof ROOT
@@ -41,6 +41,16 @@ export interface BaseNode {
   locked: boolean
   fill: Paint | null
   stroke: Stroke | null
+  /** Text drawn inside the shape, centred in its box; only kinds that declare it use it. */
+  label?: NodeLabel
+}
+
+/** The text inside a shape: wrapped to the shape's width, centred, clipped to its height. */
+export interface NodeLabel {
+  text: string
+  fontSize: number
+  /** Explicit colour; null picks black or white by contrast with the fill. */
+  color: string | null
 }
 
 export interface RectNode extends BaseNode {
@@ -80,6 +90,32 @@ export interface GroupNode extends BaseNode {
   type: 'group'
 }
 
+/** The edges of a node box a connector end can attach to. */
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left'
+
+/**
+ * One end of a connector. `nodeId`/`side` are the binding and the source of
+ * truth; `x`/`y` is the world position, kept in sync with the bound node on
+ * every document change so rendering never needs the document.
+ */
+export interface ConnectorEnd {
+  /** The node this end is attached to; null when the end floats. */
+  nodeId: NodeId | null
+  /** Which edge midpoint of that node; null when the end floats. */
+  side: AnchorSide | null
+  x: number
+  y: number
+}
+
+export type ConnectorArrow = 'none' | 'end' | 'both'
+
+export interface ConnectorNode extends BaseNode {
+  type: 'connector'
+  from: ConnectorEnd
+  to: ConnectorEnd
+  arrow: ConnectorArrow
+}
+
 export type SceneNode =
   | RectNode
   | EllipseNode
@@ -87,6 +123,7 @@ export type SceneNode =
   | PathNode
   | TextNode
   | GroupNode
+  | ConnectorNode
 
 export interface Doc {
   nodes: Record<NodeId, SceneNode>

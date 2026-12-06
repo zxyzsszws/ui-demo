@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createRect, resetIdCounter } from '@/editor/model/factory'
+import { createRect } from '@/editor/model/factory'
+import { resetIdCounter } from '@/editor/model/ids'
 import { ROOT, type Doc } from '@/editor/model/types'
 import { useDocumentStore } from './documentStore'
 
