@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createGroup, createRect } from '@/editor/model/factory'
+import { createConnector, createGroup, createRect } from '@/editor/model/factory'
 import type { Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -209,5 +209,28 @@ describe('select tool', () => {
     tool.onPointerDown(at(450, 50, { hitId: 'a' }))
     tool.onPointerUp(at(450, 50, { hitId: 'a' }))
     expect(useSelectionStore.getState().selectedIds).toEqual(['a'])
+  })
+
+  it('re-binds a dragged connector end to the shape under it, looking through the connector', () => {
+    useDocumentStore.getState().addNode(
+      createConnector({
+        id: 'k',
+        x: 0,
+        y: 0,
+        from: { nodeId: 'c1', side: 'right', x: 100, y: 50 },
+        to: { nodeId: 'c2', side: 'left', x: 200, y: 50 },
+      }),
+    )
+    useSelectionStore.setState({ selectedIds: ['k'], hoveredId: null, enteredGroupId: null })
+    const tool = makeSelectTool()
+    // The dragged end sits under the pointer, so the connector is the topmost hit.
+    const over = { hitId: 'k', hitIds: ['k', 'a'] }
+    tool.onPointerDown(at(200, 50, { endId: 'to' }))
+    tool.onPointerMove(at(300, 50, { endId: 'to', ...over }))
+    expect(useSelectionStore.getState().hoveredId).toBe('a')
+    tool.onPointerUp(at(450, 50, over))
+    const k = useDocumentStore.getState().doc.nodes['k']
+    expect(k?.type === 'connector' && k.to.nodeId).toBe('a')
+    expect(useSelectionStore.getState().hoveredId).toBeNull()
   })
 })

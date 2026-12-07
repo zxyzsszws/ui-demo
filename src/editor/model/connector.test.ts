@@ -3,6 +3,7 @@ import { createConnector, createRect } from './factory'
 import {
   arrowDirections,
   bindEnd,
+  bindTargetAt,
   connectorBox,
   connectorPoints,
   curveControls,
@@ -67,6 +68,15 @@ describe('connector geometry', () => {
     expect(isBindable(connector)).toBe(false)
     expect(isBindable(rect('a', 0, 0))).toBe(true)
     expect(isBindable(undefined)).toBe(false)
+  })
+
+  it('binds to the shape beneath a connector that covers the pointer', () => {
+    // A dragged end always sits on its own connector, which is the topmost hit.
+    const doc = docWith([rect('a', 0, 0), createConnector({ id: 'c', x: 0, y: 0 })])
+    expect(bindTargetAt(doc, ['c', 'a'], 'c')?.id).toBe('a')
+    expect(bindTargetAt(doc, ['c'], 'c')).toBeUndefined()
+    expect(bindTargetAt(doc, undefined, 'a')?.id).toBe('a')
+    expect(bindTargetAt(doc, [], null)).toBeUndefined()
   })
 
   it('re-derives both ends and the box when a bound node moves', () => {
