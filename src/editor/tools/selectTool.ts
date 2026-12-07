@@ -1,4 +1,4 @@
-import { bindEnd, freeEnd, isBindable } from '@/editor/model/connector'
+import { bindEnd, bindTargetAt, freeEnd } from '@/editor/model/connector'
 import { normalizeRect } from '@/editor/model/geometry'
 import { marqueeSelect, resolveSelectionTarget } from '@/editor/model/hit'
 import type { HandleId } from '@/editor/model/transform'
@@ -7,7 +7,7 @@ import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
-import { DRAG_THRESHOLD, type Tool } from './toolRegistry'
+import { DRAG_THRESHOLD, type Tool, type WorldEvent } from './toolRegistry'
 import {
   beginTransform,
   endTransform,
@@ -79,15 +79,16 @@ export function makeSelectTool(): Tool {
     endNodeId = null
     shiftToggleOff = false
     useUIStore.getState().setMarquee(null)
+    useSelectionStore.getState().setHovered(null)
   }
 
   /** Write the dragged connector end: floating at `at`, or bound to `target`. */
-  const writeEnd = (at: Vec2, target: NodeId | null): void => {
+  const writeEnd = (at: Vec2, e: WorldEvent | null): void => {
     if (!endNodeId || !pressedEnd) return
     const doc = useDocumentStore.getState().doc
     const node = doc.nodes[endNodeId]
-    const bindTo = target ? doc.nodes[target] : undefined
-    const end = isBindable(bindTo) ? bindEnd(bindTo, at) : freeEnd(at)
+    const bindTo = e ? bindTargetAt(doc, e.hitIds, e.hitId) : undefined
+    const end = bindTo ? bindEnd(bindTo, at) : freeEnd(at)
     if (!node || node.type !== 'connector') return
     useDocumentStore.getState().mutate((draft) => {
       const n = draft.nodes[endNodeId!]
@@ -188,8 +189,11 @@ export function makeSelectTool(): Tool {
       }
 
       if (mode === 'end') {
-        // The end floats under the pointer until the release binds it.
+        // The end floats under the pointer until the release binds it; the shape
+        // it would land on shows its anchors so the drop target is visible.
         writeEnd(e.world, null)
+        const target = bindTargetAt(useDocumentStore.getState().doc, e.hitIds, e.hitId)
+        useSelectionStore.getState().setHovered(target ? target.id : null)
         return
       }
       if (mode === 'marquee') {
@@ -216,7 +220,7 @@ export function makeSelectTool(): Tool {
         useSelectionStore.getState().select(merged)
       } else if (wasEnd) {
         // Released over a shape: that end binds to its nearest edge.
-        writeEnd(e.world, e.hitId)
+        writeEnd(e.world, e)
       } else if (wasPendingMove && shiftToggleOff && pressedTarget) {
         // A shift-click (no drag) on an already-selected shape toggles it off.
         useSelectionStore.getState().toggle(pressedTarget)

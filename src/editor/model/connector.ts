@@ -68,6 +68,24 @@ export function isBindable(node: SceneNode | undefined): node is SceneNode {
 }
 
 /**
+ * The node a connector end released at this point should bind to: the topmost
+ * node under the pointer that can hold an end. Connectors are skipped, since a
+ * dragged end always sits on its own connector and on any line crossing it.
+ */
+export function bindTargetAt(
+  doc: Doc,
+  hitIds: readonly string[] | undefined,
+  hitId: string | null,
+): SceneNode | undefined {
+  const ids = hitIds ?? (hitId ? [hitId] : [])
+  for (const id of ids) {
+    const node = doc.nodes[id]
+    if (isBindable(node)) return node
+  }
+  return undefined
+}
+
+/**
  * Where an end sits in world space. Bound ends have their x/y refreshed from
  * the node they are attached to on every document change (see syncConnectors),
  * so nothing here needs the document.
