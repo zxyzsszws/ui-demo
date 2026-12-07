@@ -14,8 +14,9 @@ const GRAB_PX = 24
 /**
  * Connector decoration, drawn in world space inside the overlay layer.
  *
- * - With the connector tool active, the hovered shape shows its four edge
- *   anchors, so it is obvious where a connector can start or land.
+ * - With the connector tool active, or while a connector end is being dragged,
+ *   the hovered shape shows its four edge anchors, so it is obvious where a
+ *   connector can start or land.
  * - A selected connector shows a handle at each end; dragging one re-binds it
  *   to another shape or lets it float.
  *
@@ -26,7 +27,6 @@ export function ConnectorOverlay() {
   const doc = useDocumentStore((s) => s.doc)
   const selectedIds = useSelectionStore((s) => s.selectedIds)
   const hoveredId = useSelectionStore((s) => s.hoveredId)
-  const activeTool = useUIStore((s) => s.activeTool)
   const zoom = useUIStore((s) => s.viewport.zoom)
 
   const size = HANDLE_PX / zoom
@@ -35,7 +35,7 @@ export function ConnectorOverlay() {
   const selected = selectedIds.length === 1 ? doc.nodes[selectedIds[0]!] : undefined
   const connector = selected?.type === 'connector' ? selected : undefined
 
-  const hovered = activeTool === 'connector' && hoveredId ? doc.nodes[hoveredId] : undefined
+  const hovered = hoveredId ? doc.nodes[hoveredId] : undefined
   const anchors = hovered && isBindable(hovered) ? sidePoints(hovered) : null
 
   if (!connector && !anchors) return null

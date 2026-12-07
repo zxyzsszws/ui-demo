@@ -17,6 +17,8 @@ export interface WorldEvent {
   meta: boolean
   pointerId: number
   hitId: NodeId | null
+  /** Every node under the pointer, topmost first (includes `hitId`). */
+  hitIds?: NodeId[]
   handleId?: HandleId | null
   /** Which end of a connector the pointer pressed, when it pressed one. */
   endId?: 'from' | 'to' | null

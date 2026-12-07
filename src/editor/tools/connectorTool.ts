@@ -1,11 +1,11 @@
-import { bindEnd, freeEnd, isBindable } from '@/editor/model/connector'
+import { bindEnd, bindTargetAt, freeEnd } from '@/editor/model/connector'
 import { createConnector } from '@/editor/model/factory'
 import { normalizeRect } from '@/editor/model/geometry'
 import type { ConnectorEnd, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
-import { DRAG_THRESHOLD, type Tool } from './toolRegistry'
+import { DRAG_THRESHOLD, type Tool, type WorldEvent } from './toolRegistry'
 
 function travel(from: Vec2, to: Vec2): number {
   return Math.hypot(to.x - from.x, to.y - from.y)
@@ -32,10 +32,10 @@ export function makeConnectorTool(): Tool {
   }
 
   /** The end the pointer is over: bound to the shape under it, or floating. */
-  const endAt = (hitId: string | null, world: Vec2): ConnectorEnd => {
+  const endAt = (e: WorldEvent): ConnectorEnd => {
     const doc = useDocumentStore.getState().doc
-    const target = hitId ? doc.nodes[hitId] : undefined
-    return isBindable(target) ? bindEnd(target, world) : freeEnd(world)
+    const target = bindTargetAt(doc, e.hitIds, e.hitId)
+    return target ? bindEnd(target, e.world) : freeEnd(e.world)
   }
 
   return {
@@ -46,15 +46,15 @@ export function makeConnectorTool(): Tool {
       active = true
       pointerId = e.pointerId
       startScreen = e.screen
-      from = endAt(e.hitId, e.world)
+      from = endAt(e)
     },
 
     onPointerMove(e) {
       if (!active) {
         // Hovering a shape shows the anchors a connector can start from.
         const doc = useDocumentStore.getState().doc
-        const target = e.hitId ? doc.nodes[e.hitId] : undefined
-        useSelectionStore.getState().setHovered(isBindable(target) ? target.id : null)
+        const target = bindTargetAt(doc, e.hitIds, e.hitId)
+        useSelectionStore.getState().setHovered(target ? target.id : null)
         return
       }
       if (e.pointerId !== pointerId) return
@@ -69,7 +69,7 @@ export function makeConnectorTool(): Tool {
     onPointerUp(e) {
       if (!active || e.pointerId !== pointerId) return
       const dragged = travel(startScreen, e.screen) >= DRAG_THRESHOLD
-      const to = endAt(e.hitId, e.world)
+      const to = endAt(e)
       reset()
       // A press without a drag, or a line from a point back to itself, draws nothing.
       if (!dragged) return
