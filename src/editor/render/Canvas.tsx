@@ -64,6 +64,24 @@ function hitIdAt(clientX: number, clientY: number, target: EventTarget | null): 
   return hitIdFrom(target)
 }
 
+/**
+ * Every node under a client point, topmost first. A connector end that is being
+ * dragged sits exactly under the pointer, so the connector itself is always the
+ * topmost hit; tools that bind ends look through it to the shape beneath.
+ */
+function hitIdsAt(clientX: number, clientY: number, target: EventTarget | null): string[] {
+  if (typeof document.elementsFromPoint !== 'function') {
+    const id = hitIdFrom(target)
+    return id ? [id] : []
+  }
+  const ids: string[] = []
+  for (const el of document.elementsFromPoint(clientX, clientY)) {
+    const id = hitIdFrom(el)
+    if (id && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
 /** Preview of the shape being created; lives only in the ui store, never in the document. */
 function DraftPreview() {
   const draft = useUIStore((s) => s.draft)
@@ -203,6 +221,7 @@ export function Canvas() {
       meta: e.metaKey || e.ctrlKey,
       pointerId: e.pointerId,
       hitId: hitIdAt(e.clientX, e.clientY, e.target),
+      hitIds: hitIdsAt(e.clientX, e.clientY, e.target),
       handleId: handleIdFrom(e.target),
       endId: endIdFrom(e.target),
     }
@@ -214,11 +233,23 @@ export function Canvas() {
     setViewport({ ...v, tx: v.tx + dx, ty: v.ty + dy })
   }
 
+  let gridStep = 24 * viewport.zoom
+  while (gridStep < 12) gridStep *= 2
+
   const visible = useVisibleNodeSet(doc, viewport, size)
   const top = doc.childrenByParent.root ?? []
 
   return (
-    <div ref={hostRef} className="canvas-host">
+    <div
+      ref={hostRef}
+      className="canvas-host"
+      style={{
+        // A dot grid that pans and zooms with the board, thinned out when zoomed far out.
+        backgroundImage: 'radial-gradient(circle, rgb(255 255 255 / 0.1) 1px, transparent 1.4px)',
+        backgroundSize: `${gridStep}px ${gridStep}px`,
+        backgroundPosition: `${viewport.tx - gridStep / 2}px ${viewport.ty - gridStep / 2}px`,
+      }}
+    >
       <svg
         ref={svgRef}
         className="canvas-svg"
