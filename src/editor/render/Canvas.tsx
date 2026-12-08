@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isContainer, isLabelable } from '@/editor/kinds'
+import { createNode, isContainer, isLabelable, renderShape } from '@/editor/kinds'
+import { isShapeType } from '@/editor/model/shapes'
 import { screenToWorld, zoomAt } from '@/editor/model/viewport'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
@@ -111,6 +112,21 @@ function DraftPreview() {
     const [from, to] = draft.points
     return <line {...common} fill="none" x1={n(from.x)} y1={n(from.y)} x2={n(to.x)} y2={n(to.y)} />
   }
+  if (isShapeType(draft.kind)) {
+    // A flowchart shape is previewed through the kind registry, so the
+    // preview is the very outline the release will create.
+    const node = createNode(draft.kind, {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    })
+    return (
+      <g {...common} transform={`translate(${n(rect.x)} ${n(rect.y)})`}>
+        {renderShape(node)}
+      </g>
+    )
+  }
   return <rect {...common} x={n(rect.x)} y={n(rect.y)} width={n(rect.width)} height={n(rect.height)} />
 }
 
@@ -141,6 +157,18 @@ registerTool('select', makeSelectTool)
 registerTool({
   rect: () => makeShapeTool('rect'),
   ellipse: () => makeShapeTool('ellipse'),
+  roundRect: () => makeShapeTool('roundRect'),
+  diamond: () => makeShapeTool('diamond'),
+  parallelogram: () => makeShapeTool('parallelogram'),
+  trapezoid: () => makeShapeTool('trapezoid'),
+  hexagon: () => makeShapeTool('hexagon'),
+  prepare: () => makeShapeTool('prepare'),
+  cylinder: () => makeShapeTool('cylinder'),
+  document: () => makeShapeTool('document'),
+  card: () => makeShapeTool('card'),
+  manualInput: () => makeShapeTool('manualInput'),
+  storage: () => makeShapeTool('storage'),
+  display: () => makeShapeTool('display'),
   text: () => makeTextTool(),
   pen: () => makePenTool(),
   connector: () => makeConnectorTool(),
