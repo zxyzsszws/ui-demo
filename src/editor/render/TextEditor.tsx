@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { isLabelable } from '@/editor/kinds'
 import { EMPTY_LABEL, LABEL_FONT, layoutLabel } from '@/editor/model/label'
 import { measureNode } from '@/editor/model/text'
@@ -6,6 +6,37 @@ import type { NodeLabel, SceneNode, TextNode } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { pruneStores } from '@/editor/store/pruneStores'
 import { useUIStore } from '@/editor/store/uiStore'
+import { DRAG_THRESHOLD } from '@/editor/tools/toolRegistry'
+
+/**
+ * Hand a press to the canvas, as if it had happened there.
+ *
+ * The canvas owns every drag, so dispatching the event on its <svg> lets the
+ * active tool pick it up with the same hit testing and world coordinates it
+ * uses for every other press.
+ */
+function forwardToCanvas(event: PointerEvent): void {
+  const svg = document.querySelector('.canvas-svg')
+  if (!svg) return
+  const init: PointerEventInit = {
+    bubbles: true,
+    cancelable: true,
+    pointerId: event.pointerId,
+    clientX: event.clientX,
+    clientY: event.clientY,
+    button: event.button,
+    buttons: event.buttons,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+  }
+  if (typeof window.PointerEvent === 'function') {
+    svg.dispatchEvent(new PointerEvent('pointerdown', init))
+  } else {
+    svg.dispatchEvent(new MouseEvent('pointerdown', init))
+  }
+}
 
 /**
  * Inline text editing: a transparent textarea over the node, styled to match
@@ -20,6 +51,8 @@ export function TextEditor() {
   const doc = useDocumentStore((s) => s.doc)
   const ref = useRef<HTMLTextAreaElement>(null)
   const open = useRef(false)
+  /** Where the press that may turn into a drag started, in screen pixels. */
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
 
   const node = editingTextId ? doc.nodes[editingTextId] : undefined
   const textNode: TextNode | null = node?.type === 'text' ? node : null
@@ -58,6 +91,29 @@ export function TextEditor() {
       open.current = false
     }
     useUIStore.getState().setEditingText(null)
+  }
+
+  /** A press inside the editor: it may become a drag that moves the node. */
+  const onPointerDown = (e: ReactPointerEvent<HTMLTextAreaElement>): void => {
+    dragStart.current = { x: e.clientX, y: e.clientY }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+
+  /**
+   * A drag that starts inside the editor moves the node instead of selecting
+   * the text: the editor commits and closes, and the press is handed to the
+   * canvas, which continues the drag as a move of the node.
+   */
+  const onPointerMove = (e: ReactPointerEvent<HTMLTextAreaElement>): void => {
+    const start = dragStart.current
+    if (!start) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+    dragStart.current = null
+    close()
+    forwardToCanvas(e.nativeEvent)
   }
 
   const write = (text: string): void => {
@@ -107,6 +163,8 @@ export function TextEditor() {
         }}
         onChange={(e) => write(e.target.value)}
         onBlur={close}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onKeyDown={(e) => {
           e.stopPropagation()
           if (e.key === 'Escape') {
@@ -137,6 +195,8 @@ export function TextEditor() {
       }}
       onChange={(e) => write(e.target.value)}
       onBlur={close}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.key === 'Escape') {

@@ -1,12 +1,28 @@
-import { createEllipse, createRect } from '@/editor/model/factory'
+import {
+  createCard,
+  createCylinder,
+  createDiamond,
+  createDisplay,
+  createDocument,
+  createEllipse,
+  createHexagon,
+  createManualInput,
+  createParallelogram,
+  createPrepare,
+  createRect,
+  createRoundRect,
+  createStorage,
+  createTrapezoid,
+} from '@/editor/model/factory'
 import { rectFromDrag } from '@/editor/model/shapeDraft'
-import type { Rect, SceneNode, Vec2 } from '@/editor/model/types'
+import type { Rect, SceneNode, ShapeType, Vec2 } from '@/editor/model/types'
 import { useDocumentStore } from '@/editor/store/documentStore'
 import { useSelectionStore } from '@/editor/store/selectionStore'
 import { useUIStore } from '@/editor/store/uiStore'
 import { DRAG_THRESHOLD, type Tool } from './toolRegistry'
 
-export type ShapeKind = 'rect' | 'ellipse'
+/** Every kind the shape tool can draw: the basic two and the flowchart set. */
+export type ShapeKind = 'rect' | 'ellipse' | ShapeType
 
 /** Size of the shape a plain click (no drag) creates. */
 const CLICK_SIZE = 100
@@ -16,17 +32,52 @@ function travel(from: Vec2, to: Vec2): number {
 }
 
 /** The node a completed drag (or click) describes, in world coordinates. */
-function nodeFor(kind: ShapeKind, start: Vec2, end: Vec2, dragged: boolean, shift: boolean, alt: boolean): SceneNode {
+function nodeFor(
+  kind: ShapeKind,
+  start: Vec2,
+  end: Vec2,
+  dragged: boolean,
+  shift: boolean,
+  alt: boolean,
+): SceneNode {
   const rect: Rect = dragged
     ? rectFromDrag(start, end, { shift, alt })
     : { x: start.x, y: start.y, width: CLICK_SIZE, height: CLICK_SIZE }
-  return kind === 'rect'
-    ? createRect({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
-    : createEllipse({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+  const at = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  switch (kind) {
+    case 'rect':
+      return createRect(at)
+    case 'ellipse':
+      return createEllipse(at)
+    case 'roundRect':
+      return createRoundRect(at)
+    case 'diamond':
+      return createDiamond(at)
+    case 'parallelogram':
+      return createParallelogram(at)
+    case 'trapezoid':
+      return createTrapezoid(at)
+    case 'hexagon':
+      return createHexagon(at)
+    case 'prepare':
+      return createPrepare(at)
+    case 'cylinder':
+      return createCylinder(at)
+    case 'document':
+      return createDocument(at)
+    case 'card':
+      return createCard(at)
+    case 'manualInput':
+      return createManualInput(at)
+    case 'storage':
+      return createStorage(at)
+    case 'display':
+      return createDisplay(at)
+  }
 }
 
 /**
- * Drag-to-create for rect and ellipse.
+ * Drag-to-create for the rect, the ellipse and the flowchart shapes.
  *
  * While dragging, only a draft preview lives in the ui store; the document
  * is untouched until release. A press that never travels past the drag

@@ -3,6 +3,7 @@ import { pathToSvgD } from './model/bezier'
 import { SIDES, arrowDirections, connectorPoints, curveControls, endPosition, freeEnd } from './model/connector'
 import { newId } from './model/ids'
 import { LABEL_FONT, layoutLabel } from './model/label'
+import { SHAPE_NAMES, shapePath } from './model/shapes'
 import type {
   AnchorSide,
   ConnectorEnd,
@@ -15,6 +16,7 @@ import type {
   PathNode,
   RectNode,
   SceneNode,
+  ShapeType,
   TextNode,
   Vec2,
 } from './model/types'
@@ -464,6 +466,38 @@ function labelSvg(node: SceneNode): string {
   return `<text font-family="${LABEL_FONT.fontFamily}" font-size="${n(label.fontSize)}" font-weight="${LABEL_FONT.fontWeight}" text-anchor="middle" dominant-baseline="text-before-edge" fill="${color}"${rotateAttr(node)}>${tspans}</text>`
 }
 
+/**
+ * A kind whose outline comes from the shape registry.
+ *
+ * Every flowchart shape is a plain node — the base fields and its type — so
+ * they share one creation and drawing path; only the outline differs.
+ */
+function shapeKind<K extends ShapeType>(type: K): NodeKind<K> {
+  return {
+    type,
+    labelable: true,
+    create(partial) {
+      const given = partial as { id?: string; name?: string }
+      const defaults = base(partial as unknown as { x: number; y: number } & Partial<SceneNode>)
+      return {
+        ...defaults,
+        id: given.id ?? newId(),
+        name: given.name ?? SHAPE_NAMES[type],
+        type,
+        ...partial,
+      } as unknown as NodeOf<K>
+    },
+    render(node) {
+      const scene = node as unknown as SceneNode
+      return <path d={shapePath(type, scene.width, scene.height)} />
+    },
+    toSvg(_doc, node) {
+      const scene = node as unknown as SceneNode
+      return `<path d="${shapePath(type, scene.width, scene.height, scene.x, scene.y)}"${rotateAttr(scene)} ${styleAttrs(scene)}/>`
+    },
+  }
+}
+
 /** Every kind, keyed by its node type. */
 export const KINDS: { [K in NodeType]: NodeKind<K> } = {
   rect,
@@ -473,6 +507,18 @@ export const KINDS: { [K in NodeType]: NodeKind<K> } = {
   text,
   group,
   connector,
+  roundRect: shapeKind('roundRect'),
+  diamond: shapeKind('diamond'),
+  parallelogram: shapeKind('parallelogram'),
+  trapezoid: shapeKind('trapezoid'),
+  hexagon: shapeKind('hexagon'),
+  prepare: shapeKind('prepare'),
+  cylinder: shapeKind('cylinder'),
+  document: shapeKind('document'),
+  card: shapeKind('card'),
+  manualInput: shapeKind('manualInput'),
+  storage: shapeKind('storage'),
+  display: shapeKind('display'),
 }
 
 /** The known node types, derived from the registry. */

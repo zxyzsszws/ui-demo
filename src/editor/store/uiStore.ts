@@ -1,9 +1,16 @@
 import { create } from 'zustand'
 import type { Guide } from '@/editor/model/snap'
-import type { NodeId, NodeType, Rect, Vec2 } from '@/editor/model/types'
+import type { NodeId, NodeType, Rect, ShapeType, Vec2 } from '@/editor/model/types'
 import type { Viewport } from '@/editor/model/viewport'
 
-export type ToolKind = 'select' | 'rect' | 'ellipse' | 'pen' | 'text' | 'connector'
+export type ToolKind =
+  | 'select'
+  | 'rect'
+  | 'ellipse'
+  | 'pen'
+  | 'text'
+  | 'connector'
+  | ShapeType
 
 export interface UIState {
   viewport: Viewport

@@ -4,9 +4,13 @@ import {
   PenNib,
   Rectangle,
   Circle as CircleIcon,
+  Shapes,
   TextT,
 } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import { SHAPE_TYPES } from '@/editor/model/shapes'
 import { useUIStore, type ToolKind } from '@/editor/store/uiStore'
+import { ShapePalette } from './ShapePalette'
 
 const TOOLS: { kind: ToolKind; label: string; Icon: typeof Cursor }[] = [
   { kind: 'select', label: '选择', Icon: Cursor },
@@ -17,24 +21,70 @@ const TOOLS: { kind: ToolKind; label: string; Icon: typeof Cursor }[] = [
   { kind: 'connector', label: '连线', Icon: FlowArrow },
 ]
 
-/** The vertical tool rail: six tools with pressed state and Chinese labels. */
+/** The tools the shape palette hands over to the canvas. */
+const SHAPE_TOOLS: ToolKind[] = [...SHAPE_TYPES]
+
+/**
+ * The vertical tool rail: the fixed tools plus the shape palette.
+ *
+ * The flowchart shapes live in a floating palette instead of the rail, so the
+ * rail stays compact while the palette holds every shape in one grid. The
+ * palette opens next to the shape button, right below the basic shapes.
+ */
 export function Toolbar() {
   const activeTool = useUIStore((s) => s.activeTool)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const shapesRef = useRef<HTMLDivElement>(null)
+
+  // The palette closes on a click outside it or on Escape.
+  useEffect(() => {
+    if (!paletteOpen) return
+    const onPointerDown = (e: PointerEvent): void => {
+      if (!shapesRef.current?.contains(e.target as Node)) setPaletteOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setPaletteOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [paletteOpen])
+
+  const toolButton = ({ kind, label, Icon }: (typeof TOOLS)[number]) => (
+    <button
+      key={kind}
+      type="button"
+      className="tool-button"
+      aria-label={label}
+      title={label}
+      aria-pressed={activeTool === kind}
+      onClick={() => useUIStore.getState().setTool(kind)}
+    >
+      <Icon size={16} />
+    </button>
+  )
+
   return (
     <nav className="toolbar" data-testid="toolbar" aria-label="工具栏">
-      {TOOLS.map(({ kind, label, Icon }) => (
+      {TOOLS.slice(0, 3).map(toolButton)}
+      <div className="toolbar-shapes" ref={shapesRef}>
         <button
-          key={kind}
           type="button"
           className="tool-button"
-          aria-label={label}
-          title={label}
-          aria-pressed={activeTool === kind}
-          onClick={() => useUIStore.getState().setTool(kind)}
+          aria-label="形状"
+          title="形状"
+          aria-expanded={paletteOpen}
+          aria-pressed={SHAPE_TOOLS.includes(activeTool)}
+          onClick={() => setPaletteOpen((v) => !v)}
         >
-          <Icon size={16} />
+          <Shapes size={16} />
         </button>
-      ))}
+        {paletteOpen && <ShapePalette onPick={() => setPaletteOpen(false)} />}
+      </div>
+      {TOOLS.slice(3).map(toolButton)}
     </nav>
   )
 }

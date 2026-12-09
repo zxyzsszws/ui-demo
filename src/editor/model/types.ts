@@ -1,6 +1,34 @@
 export type NodeId = string
 
-export type NodeType = 'rect' | 'ellipse' | 'line' | 'path' | 'text' | 'group' | 'connector'
+/**
+ * The flowchart shapes the palette offers.
+ *
+ * Each one is a plain shape node: the base fields plus its type, with the
+ * outline drawn by the kind registry (see `model/shapes.ts`).
+ */
+export type ShapeType =
+  | 'roundRect'
+  | 'diamond'
+  | 'parallelogram'
+  | 'trapezoid'
+  | 'hexagon'
+  | 'prepare'
+  | 'cylinder'
+  | 'document'
+  | 'card'
+  | 'manualInput'
+  | 'storage'
+  | 'display'
+
+export type NodeType =
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'path'
+  | 'text'
+  | 'group'
+  | 'connector'
+  | ShapeType
 
 export const ROOT = 'root'
 export type ParentId = NodeId | typeof ROOT
@@ -60,6 +88,11 @@ export interface RectNode extends BaseNode {
 
 export interface EllipseNode extends BaseNode {
   type: 'ellipse'
+}
+
+/** A flowchart shape node: the base fields and its type, nothing more. */
+export interface ShapeNode<T extends ShapeType> extends BaseNode {
+  type: T
 }
 
 export interface LineNode extends BaseNode {
@@ -128,6 +161,7 @@ export type SceneNode =
   | TextNode
   | GroupNode
   | ConnectorNode
+  | { [K in ShapeType]: ShapeNode<K> }[ShapeType]
 
 export interface Doc {
   nodes: Record<NodeId, SceneNode>

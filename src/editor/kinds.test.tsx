@@ -15,13 +15,25 @@ import { ROOT, emptyDoc } from './model/types'
 describe('node kind registry', () => {
   it('lists every node type exactly once', () => {
     expect([...NODE_TYPES].sort()).toEqual([
+      'card',
       'connector',
+      'cylinder',
+      'diamond',
+      'display',
+      'document',
       'ellipse',
       'group',
+      'hexagon',
       'line',
+      'manualInput',
+      'parallelogram',
       'path',
+      'prepare',
       'rect',
+      'roundRect',
+      'storage',
       'text',
+      'trapezoid',
     ])
     expect(new Set(NODE_TYPES).size).toBe(NODE_TYPES.length)
   })
